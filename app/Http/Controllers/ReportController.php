@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Constants\DocumentStatus;
 use App\Models\Document;
 use App\Models\Department;
 use Illuminate\Http\Request;
@@ -14,9 +15,6 @@ class ReportController extends Controller
      */
     public function documents(Request $request)
     {
-        // ===============================
-        // รับค่า filter
-        // ===============================
         $filters = [
             'type'       => $request->input('type'),        // incoming | internal
             'department' => $request->input('department'),  // department_id
@@ -25,9 +23,6 @@ class ReportController extends Controller
             'to'         => $request->input('to'),
         ];
 
-        // ===============================
-        // Query หลัก
-        // ===============================
         $query = Document::query()
             ->with('department');
 
@@ -50,32 +45,23 @@ class ReportController extends Controller
             ]);
         }
 
-        // ===============================
-        // ดึงข้อมูล
-        // ===============================
         $documents = $query
             ->latest()
             ->get();
 
-        // ===============================
-        // Summary (ตัวเลขสรุป)
-        // ===============================
         $summary = [
             'total'     => $documents->count(),
             'incoming'  => $documents->where('type', 'incoming')->count(),
             'internal'  => $documents->where('type', 'internal')->count(),
-            'approved'  => $documents->where('status', 'approved')->count(),
-            'rejected'  => $documents->where('status', 'rejected')->count(),
+            'approved'  => $documents->where('status', DocumentStatus::APPROVED)->count(),
+            'rejected'  => $documents->where('status', DocumentStatus::REJECTED)->count(),
             'waiting'   => $documents->whereIn('status', [
-                'waiting_director',
-                'received',
+                DocumentStatus::WAITING_DIRECTOR,
+                DocumentStatus::RECEIVED,
             ])->count(),
         ];
 
-        // ===============================
-        // ส่งไป Inertia
-        // ===============================
-        return Inertia::render('Reports/DocumentsReport', [
+        return Inertia::render('Documents/Reports/DocumentsReport', [
             'documents'   => $documents,
             'summary'     => $summary,
             'filters'     => $filters,

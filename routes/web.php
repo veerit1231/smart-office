@@ -32,72 +32,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
-    | 📄 Documents (Internal)
-    |--------------------------------------------------------------------------
-    */
-    Route::get('/documents', fn () => redirect()->route('documents.index'));
-
-    Route::get('/documents/index', [DocumentController::class, 'index'])
-        ->name('documents.index');
-
-    Route::get('/documents/create', [DocumentController::class, 'create'])
-        ->name('documents.create');
-
-    Route::post('/documents', [DocumentController::class, 'store'])
-        ->name('documents.store');
-
-    Route::get('/documents/{document}', [DocumentController::class, 'show'])
-        ->name('documents.show');
-
-    /*
-    |--------------------------------------------------------------------------
-    | 📎 Attachments
-    |--------------------------------------------------------------------------
-    */
-    Route::post('/documents/{document}/attachments', [
-        DocumentAttachmentController::class,
-        'store',
-    ])->name('documents.attachments.store');
-
-    /*
-    |--------------------------------------------------------------------------
-    | 🔄 Workflow Actions
-    |--------------------------------------------------------------------------
-    */
-    Route::post('/documents/{document}/submit-user', [
-        DocumentWorkflowController::class,
-        'submitFromUser',
-    ])->name('documents.submit-user');
-
-    Route::post('/documents/{document}/submit', [
-        DocumentWorkflowController::class,
-        'submit',
-    ])->name('documents.submit');
-
-    Route::post('/documents/{document}/approve', [
-        DocumentWorkflowController::class,
-        'approve',
-    ])->name('documents.approve');
-
-    Route::post('/documents/{document}/reject', [
-        DocumentWorkflowController::class,
-        'reject',
-    ])->name('documents.reject');
-
-    Route::post('/documents/{document}/distribute', [
-        DocumentWorkflowController::class,
-        'distribute',
-    ])->name('documents.distribute');
-
-    Route::post('/documents/{document}/cancel', [
-        DocumentWorkflowController::class,
-        'cancel',
-    ])->name('documents.cancel');
-
-    /*
-    |--------------------------------------------------------------------------
     | 📥 Incoming / External Documents (CLERK เท่านั้น)
     |--------------------------------------------------------------------------
+    | วางไว้ก่อน /documents/{document} เพื่อไม่ให้ {document} ดักจับ /documents/incoming
     */
     Route::middleware('role:clerk')->group(function () {
 
@@ -119,6 +56,71 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
+    | 📄 Documents (Internal)
+    |--------------------------------------------------------------------------
+    */
+    Route::get('/documents', fn () => redirect()->route('documents.index'));
+
+    Route::get('/documents/index', [DocumentController::class, 'index'])
+        ->name('documents.index');
+
+    Route::get('/documents/create', [DocumentController::class, 'create'])
+        ->name('documents.create');
+
+    Route::post('/documents', [DocumentController::class, 'store'])
+        ->name('documents.store');
+
+    Route::get('/documents/{document}', [DocumentController::class, 'show'])
+        ->whereNumber('document')
+        ->name('documents.show');
+
+    /*
+    |--------------------------------------------------------------------------
+    | 📎 Attachments
+    |--------------------------------------------------------------------------
+    */
+    Route::post('/documents/{document}/attachments', [
+        DocumentAttachmentController::class,
+        'store',
+    ])->whereNumber('document')->name('documents.attachments.store');
+
+    /*
+    |--------------------------------------------------------------------------
+    | 🔄 Workflow Actions
+    |--------------------------------------------------------------------------
+    */
+    Route::post('/documents/{document}/submit-user', [
+        DocumentWorkflowController::class,
+        'submitFromUser',
+    ])->whereNumber('document')->name('documents.submit-user');
+
+    Route::post('/documents/{document}/submit', [
+        DocumentWorkflowController::class,
+        'submit',
+    ])->whereNumber('document')->name('documents.submit');
+
+    Route::post('/documents/{document}/approve', [
+        DocumentWorkflowController::class,
+        'approve',
+    ])->whereNumber('document')->name('documents.approve');
+
+    Route::post('/documents/{document}/reject', [
+        DocumentWorkflowController::class,
+        'reject',
+    ])->whereNumber('document')->name('documents.reject');
+
+    Route::post('/documents/{document}/distribute', [
+        DocumentWorkflowController::class,
+        'distribute',
+    ])->whereNumber('document')->name('documents.distribute');
+
+    Route::post('/documents/{document}/cancel', [
+        DocumentWorkflowController::class,
+        'cancel',
+    ])->whereNumber('document')->name('documents.cancel');
+
+    /*
+    |--------------------------------------------------------------------------
     | 🏢 Departments (master data)
     |--------------------------------------------------------------------------
     */
@@ -127,7 +129,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
-    | 👤 Admin : User Management (ADMIN เท่านั้น)
+    | 👤 Admin : User Management & Backup (ADMIN เท่านั้น)
     |--------------------------------------------------------------------------
     */
     Route::prefix('admin')
@@ -154,17 +156,18 @@ Route::middleware(['auth', 'active'])->group(function () {
 
             Route::put('/users/{user}', [UserController::class, 'update'])
                 ->name('users.update');
-                // -------------------------
-        // 🗄️ Backup System
-        // -------------------------
-        Route::get('/backup', [BackupController::class, 'index'])
-            ->name('backup.index');
 
-        Route::post('/backup/run', [BackupController::class, 'run'])
-            ->name('backup.run');
+            // -------------------------
+            // 🗄️ Backup System
+            // -------------------------
+            Route::get('/backup', [BackupController::class, 'index'])
+                ->name('backup.index');
 
-        Route::get('/backup/download', [BackupController::class, 'download'])
-            ->name('backup.download');
+            Route::post('/backup/run', [BackupController::class, 'run'])
+                ->name('backup.run');
+
+            Route::get('/backup/download', [BackupController::class, 'download'])
+                ->name('backup.download');
         });
 
     /*

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Constants\DocumentStatus;
 use App\Models\Document;
 use App\Models\Department;
 use App\Models\User;
@@ -24,10 +25,10 @@ class DocumentController extends Controller
         |--------------------------------------------------------------------------
         */
         $query = Document::query()
-    ->with([
-        'department',
-        'creator:id,name', // 👈 เพิ่ม
-    ]);
+            ->with([
+                'department',
+                'creator:id,name',
+            ]);
 
         /*
         |--------------------------------------------------------------------------
@@ -40,17 +41,17 @@ class DocumentController extends Controller
             }
         } elseif ($user->role === 'clerk') {
             $query->whereIn('status', [
-                'received',
-                'waiting_director',
-                'approved',
-                'rejected',
-                'distributed',
-                'cancelled',
+                DocumentStatus::RECEIVED,
+                DocumentStatus::WAITING_DIRECTOR,
+                DocumentStatus::APPROVED,
+                DocumentStatus::REJECTED,
+                DocumentStatus::DISTRIBUTED,
+                DocumentStatus::CANCELLED,
             ]);
         } elseif ($user->role === 'director') {
             $query->whereIn('status', [
-                'waiting_director',
-                'approved',
+                DocumentStatus::WAITING_DIRECTOR,
+                DocumentStatus::APPROVED,
             ]);
         }
         // admin → เห็นทั้งหมด
@@ -80,10 +81,11 @@ class DocumentController extends Controller
         if ($request->filled('department')) {
             $query->where('department_id', $request->department);
         }
-        // 👤 Filter by creator
-if ($request->filled('creator')) {
-    $query->where('created_by', $request->creator);
-}
+
+        if ($request->filled('creator')) {
+            $query->where('created_by', $request->creator);
+        }
+
         /*
         |--------------------------------------------------------------------------
         | 5️⃣ Pagination
@@ -103,31 +105,35 @@ if ($request->filled('creator')) {
             $summary = [
                 'my_documents' => Document::where('created_by', $user->id)->count(),
                 'pending' => Document::where('created_by', $user->id)
-                    ->whereNotIn('status', ['approved', 'rejected', 'distributed'])
+                    ->whereNotIn('status', [
+                        DocumentStatus::APPROVED,
+                        DocumentStatus::REJECTED,
+                        DocumentStatus::DISTRIBUTED,
+                    ])
                     ->count(),
                 'approved' => Document::where('created_by', $user->id)
-                    ->where('status', 'approved')
+                    ->where('status', DocumentStatus::APPROVED)
                     ->count(),
                 'rejected' => Document::where('created_by', $user->id)
-                    ->where('status', 'rejected')
+                    ->where('status', DocumentStatus::REJECTED)
                     ->count(),
             ];
         } else {
             $summary = [
                 'my_documents' => Document::count(),
                 'pending' => Document::whereIn('status', [
-                    'received',
-                    'waiting_director',
+                    DocumentStatus::RECEIVED,
+                    DocumentStatus::WAITING_DIRECTOR,
                 ])->count(),
-                'approved' => Document::where('status', 'approved')->count(),
-                'rejected' => Document::where('status', 'rejected')->count(),
-                'cancelled' => Document::where('status', 'cancelled')->count(),
+                'approved'  => Document::where('status', DocumentStatus::APPROVED)->count(),
+                'rejected'  => Document::where('status', DocumentStatus::REJECTED)->count(),
+                'cancelled' => Document::where('status', DocumentStatus::CANCELLED)->count(),
             ];
         }
 
         /*
         |--------------------------------------------------------------------------
-        | 7️⃣ Render (ครั้งเดียวเท่านั้น)
+        | 7️⃣ Render
         |--------------------------------------------------------------------------
         */
         return Inertia::render('Documents/Index', [
@@ -149,45 +155,44 @@ if ($request->filled('creator')) {
      * ➕ หน้า Create เอกสาร
      */
     public function create()
-{
-    return Inertia::render('Documents/Create', [
-        'departments' => Department::orderBy('name')->get(['id', 'name']),
-        'today' => now()->toDateString(), // 👈 เพิ่ม
-    ]);
-}
+    {
+        return Inertia::render('Documents/Create', [
+            'departments' => Department::orderBy('name')->get(['id', 'name']),
+            'today'       => now()->toDateString(),
+        ]);
+    }
 
     /**
      * 💾 สร้างเอกสาร (Draft)
      */
     public function store(Request $request)
-{
-    $data = $request->validate([
-        'title' => ['required', 'string', 'max:255'],
-        'department_id' => ['required', 'exists:departments,id'],
-        'document_date' => ['nullable', 'date'], // 👈 เพิ่ม
-    ]);
+    {
+        $data = $request->validate([
+            'title'         => ['required', 'string', 'max:255'],
+            'department_id' => ['required', 'exists:departments,id'],
+            'document_date' => ['nullable', 'date'],
+        ]);
 
-    $document = Document::create([
-        'title'         => $data['title'],
-        'department_id' => $data['department_id'],
-        'document_date' => $data['document_date'] ?? now()->toDateString(), // 👈 เพิ่ม
-        'created_by'    => Auth::id(),
-        'status'        => 'draft',
-    ]);
+        $document = Document::create([
+            'title'         => $data['title'],
+            'department_id' => $data['department_id'],
+            'document_date' => $data['document_date'] ?? now()->toDateString(),
+            'created_by'    => Auth::id(),
+            'status'        => DocumentStatus::DRAFT,
+        ]);
 
-    $document->logs()->create([
-        'user_id'     => Auth::id(),
-        'action'      => 'created',
-        'from_status' => null,
-        'to_status'   => 'draft',
-        'remark'      => 'สร้างเอกสาร',
-    ]);
+        $document->logs()->create([
+            'user_id'     => Auth::id(),
+            'action'      => 'created',
+            'from_status' => null,
+            'to_status'   => DocumentStatus::DRAFT,
+            'remark'      => 'สร้างเอกสาร',
+        ]);
 
-    return redirect()
-        ->route('documents.index')
-        ->with('success', 'สร้างเอกสารเรียบร้อยแล้ว');
-}
-
+        return redirect()
+            ->route('documents.index')
+            ->with('success', 'สร้างเอกสารเรียบร้อยแล้ว');
+    }
 
     /**
      * 👁 แสดงเอกสาร
@@ -198,19 +203,23 @@ if ($request->filled('creator')) {
             'logs.user',
             'attachments',
             'department',
+            'creator:id,name',
+            'distributions.user:id,name',
         ]);
+
+        $users = in_array(auth()->user()->role, ['clerk', 'admin'])
+            ? User::where('status', 'active')
+                ->orderBy('name')
+                ->get(['id', 'name', 'role'])
+            : [];
 
         return Inertia::render('Documents/Show', [
             'document'  => $document,
             'canCancel' => $document->canBeCancelled(),
-            'auth' => [
-            'user' => auth()->user(),
+            'users'     => $users,
+            'auth'      => [
+                'user' => auth()->user(),
             ],
         ]);
     }
-    
-    protected $casts = [
-    'document_date' => 'date',
-];
-
 }

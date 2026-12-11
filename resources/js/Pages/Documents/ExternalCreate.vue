@@ -2,6 +2,13 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import { useForm } from '@inertiajs/vue3'
 
+const props = defineProps({
+  departments: {
+    type: Array,
+    default: () => [],
+  },
+})
+
 const form = useForm({
   file: null,
   department_id: '',
@@ -18,7 +25,9 @@ const form = useForm({
 })
 
 const submit = () => {
-  form.post(route('documents.external.store'))
+  form.post(route('documents.incoming.store'), {
+    forceFormData: true,
+  })
 }
 </script>
 
@@ -27,7 +36,7 @@ const submit = () => {
     <form @submit.prevent="submit" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
       <!-- LEFT: Main File -->
-      <div class="lg:col-span-2 bg-white p-6 rounded shadow">
+      <div class="lg:col-span-2 bg-white p-6 rounded shadow space-y-2">
         <label class="block text-sm font-medium mb-2">
           📎 ไฟล์เอกสาร (PDF เท่านั้น)
         </label>
@@ -37,20 +46,54 @@ const submit = () => {
           @change="e => form.file = e.target.files[0]"
           class="w-full border rounded p-2"
         />
+        <p v-if="form.errors.file" class="text-sm text-red-600">
+          {{ form.errors.file }}
+        </p>
       </div>
 
       <!-- RIGHT: Detail -->
       <div class="bg-white p-6 rounded shadow space-y-4">
 
-        <select v-model="form.department_id" class="w-full border rounded p-2">
-          <option value="">กรุณาเลือกหน่วยงานเจ้าของเรื่อง</option>
-        </select>
+        <div>
+          <select v-model="form.department_id" class="w-full border rounded p-2">
+            <option value="">กรุณาเลือกหน่วยงานเจ้าของเรื่อง</option>
+            <option
+              v-for="dept in departments"
+              :key="dept.id"
+              :value="dept.id"
+            >
+              {{ dept.name }}
+            </option>
+          </select>
+          <p v-if="form.errors.department_id" class="text-sm text-red-600 mt-1">
+            {{ form.errors.department_id }}
+          </p>
+        </div>
 
-        <input v-model="form.title" class="w-full border rounded p-2" placeholder="เรื่อง" />
-        <input v-model="form.doc_no" class="w-full border rounded p-2" placeholder="เลขหนังสือ" />
+        <div>
+          <input v-model="form.title" class="w-full border rounded p-2" placeholder="เรื่อง" />
+          <p v-if="form.errors.title" class="text-sm text-red-600 mt-1">
+            {{ form.errors.title }}
+          </p>
+        </div>
 
-        <input type="date" v-model="form.doc_date" class="w-full border rounded p-2" />
-        <input type="date" v-model="form.received_date" class="w-full border rounded p-2" />
+        <input v-model="form.doc_no" class="w-full border rounded p-2" placeholder="เลขหนังสือ (เว้นว่างเพื่อสร้างอัตโนมัติ)" />
+
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">ลงวันที่หนังสือ</label>
+          <input type="date" v-model="form.doc_date" class="w-full border rounded p-2" />
+          <p v-if="form.errors.doc_date" class="text-sm text-red-600 mt-1">
+            {{ form.errors.doc_date }}
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">วันที่รับหนังสือ</label>
+          <input type="date" v-model="form.received_date" class="w-full border rounded p-2" />
+          <p v-if="form.errors.received_date" class="text-sm text-red-600 mt-1">
+            {{ form.errors.received_date }}
+          </p>
+        </div>
 
         <!-- Purpose -->
         <div>
@@ -80,9 +123,12 @@ const submit = () => {
 
         <!-- Actions -->
         <div class="flex justify-end space-x-2 pt-4">
-          <button class="px-4 py-2 bg-gray-200 rounded">บันทึก</button>
-          <button type="submit" class="px-4 py-2 bg-green-600 text-white rounded">
-            ส่งดำเนินการ
+          <button
+            type="submit"
+            :disabled="form.processing"
+            class="px-4 py-2 bg-green-600 text-white rounded disabled:opacity-50"
+          >
+            {{ form.processing ? 'กำลังบันทึก...' : 'ส่งดำเนินการ' }}
           </button>
         </div>
 

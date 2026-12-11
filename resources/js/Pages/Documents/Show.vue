@@ -1,18 +1,23 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { router, usePage } from '@inertiajs/vue3'
 import StatusBadge from '@/Components/StatusBadge.vue'
 import WorkflowActions from '@/Components/WorkflowActions.vue'
+import DistributeModal from '@/Components/DistributeModal.vue'
 import AppLayout from '@/Layouts/AppLayout.vue'
 
 const props = defineProps({
   document: Object,
   canCancel: Boolean,
+  users: {
+    type: Array,
+    default: () => [],
+  },
 })
-
 
 const page = usePage()
 const user = page.props.auth.user
+const showDistributeModal = ref(false)
 
 /* =======================
    permission
@@ -23,8 +28,6 @@ const canSubmitDraft = computed(() => {
   return props.document.created_by === user.id
 })
 
-
-
 /* =======================
    actions
 ======================= */
@@ -33,12 +36,14 @@ const submitDraft = () => {
     return
   }
 
-router.post(route('documents.submit-user', props.document.id), {}, {
-  preserveScroll: true,
-})
+  router.post(route('documents.submit-user', props.document.id), {}, {
+    preserveScroll: true,
+  })
 }
+
 const actionLabelMap = {
   created: 'สร้างเอกสาร',
+  received: 'รับเอกสารภายนอกเข้าระบบ',
   submit_user: 'ผู้ใช้ส่งเอกสาร',
   submit_clerk: 'เสนอผู้บริหาร',
   approve: 'อนุมัติ',
@@ -46,7 +51,6 @@ const actionLabelMap = {
   cancel: 'ยกเลิกเอกสาร',
   distribute: 'แจกจ่าย',
 }
-
 </script>
 
 <template>
@@ -65,18 +69,53 @@ const actionLabelMap = {
             </h1>
 
             <div class="text-sm text-gray-600 mt-1">
-              เลขเอกสาร: {{ document.doc_no }}
+              เลขเอกสาร: {{ document.doc_no ?? '-' }}
+              <span v-if="document.department">
+                · หน่วยงาน: {{ document.department.name }}
+              </span>
             </div>
           </div>
 
           <div class="text-right text-sm text-gray-500">
-            <div>ประเภท: {{ document.type }}</div>
+            <div>ประเภท: {{ document.type === 'incoming' ? 'รับภายนอก' : 'ภายใน' }}</div>
             <div>
               สร้างเมื่อ:
               {{ new Date(document.created_at).toLocaleDateString('th-TH') }}
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- ========================= -->
+      <!-- Main File & Attachments -->
+      <!-- ========================= -->
+      <div
+        v-if="document.file_path || (document.attachments && document.attachments.length)"
+        class="bg-white rounded shadow p-4 space-y-3"
+      >
+        <h2 class="font-semibold">📎 ไฟล์เอกสารและไฟล์แนบ</h2>
+
+        <div v-if="document.file_path" class="space-y-2">
+          <a
+            :href="`/storage/${document.file_path}`"
+            target="_blank"
+            class="inline-flex items-center gap-2 text-sm text-blue-600 hover:underline"
+          >
+            เปิดดูไฟล์เอกสารหลัก (PDF)
+          </a>
+        </div>
+
+        <ul v-if="document.attachments && document.attachments.length" class="space-y-1 text-sm">
+          <li v-for="att in document.attachments" :key="att.id">
+            <a
+              :href="`/storage/${att.file_path}`"
+              target="_blank"
+              class="text-blue-600 hover:underline"
+            >
+              📄 {{ att.file_name }}
+            </a>
+          </li>
+        </ul>
       </div>
 
       <!-- ========================= -->
@@ -98,16 +137,37 @@ const actionLabelMap = {
       <!-- Workflow Actions -->
       <!-- ========================= -->
       <WorkflowActions
-  v-if="!['draft', 'cancelled'].includes(document.status)"
-  :document="document"
-  :can-cancel="canCancel"
-/>
-<div
-  v-if="document.status === 'cancelled'"
-  class="bg-red-50 border border-red-200 text-red-700 p-4 rounded"
->
-  เอกสารฉบับนี้ถูกยกเลิกแล้ว ไม่สามารถดำเนินการต่อได้
-</div>
+        v-if="!['draft', 'cancelled'].includes(document.status)"
+        :document="document"
+        :can-cancel="canCancel"
+        @open-distribute="showDistributeModal = true"
+      />
+
+      <div
+        v-if="document.status === 'cancelled'"
+        class="bg-red-50 border border-red-200 text-red-700 p-4 rounded"
+      >
+        เอกสารฉบับนี้ถูกยกเลิกแล้ว ไม่สามารถดำเนินการต่อได้
+      </div>
+
+      <!-- ========================= -->
+      <!-- Distributions -->
+      <!-- ========================= -->
+      <div
+        v-if="document.distributions && document.distributions.length"
+        class="bg-white rounded shadow p-4 space-y-2"
+      >
+        <h2 class="font-semibold">📤 รายชื่อผู้รับแจกจ่าย</h2>
+        <div class="flex flex-wrap gap-2">
+          <span
+            v-for="dist in document.distributions"
+            :key="dist.id"
+            class="px-2.5 py-1 text-xs bg-indigo-50 text-indigo-700 rounded-full"
+          >
+            {{ dist.user?.name ?? 'ผู้ใช้' }}
+          </span>
+        </div>
+      </div>
 
       <!-- ========================= -->
       <!-- Timeline -->
@@ -132,7 +192,7 @@ const actionLabelMap = {
 
             <div class="bg-gray-50 rounded p-3">
               <div class="text-sm font-medium">
-                {{ log.action }}
+                {{ actionLabelMap[log.action] ?? log.action }}
               </div>
 
               <div class="text-xs text-gray-500">
@@ -159,6 +219,12 @@ const actionLabelMap = {
       </div>
 
     </div>
+
+    <DistributeModal
+      v-if="showDistributeModal"
+      :document="document"
+      :users="users"
+      @close="showDistributeModal = false"
+    />
   </AppLayout>
 </template>
-

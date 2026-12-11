@@ -2,16 +2,11 @@
 
 namespace App\Models;
 
+use App\Constants\DocumentStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-
-use App\Models\Department;
-use App\Models\DocumentWorkflow;
-use App\Models\DocumentAttachment;
-use App\Models\DocumentLog;
-use App\Models\DocumentDistribution;
-use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 class Document extends Model
 {
@@ -26,15 +21,7 @@ class Document extends Model
     /**
      * Status labels (ภาษาไทย) – ใช้เป็นศูนย์กลางทั้งระบบ
      */
-    public const STATUS_LABELS = [
-        'draft' => 'ร่าง',
-        'received' => 'รับเรื่องแล้ว',
-        'waiting_director' => 'รอผู้อำนวยการ',
-        'approved' => 'อนุมัติ',
-        'rejected' => 'ไม่อนุมัติ',
-        'distributed' => 'แจกจ่ายแล้ว',
-        'cancelled' => 'ยกเลิก',
-    ];
+    public const STATUS_LABELS = DocumentStatus::LABELS;
 
     /*
     |--------------------------------------------------------------------------
@@ -53,7 +40,7 @@ class Document extends Model
         'department_id',
         'file_path',
         'meta',
-        'document_date' ,
+        'document_date',
     ];
 
     /*
@@ -63,7 +50,8 @@ class Document extends Model
     */
 
     protected $casts = [
-        'meta' => 'array',
+        'meta'          => 'array',
+        'document_date' => 'date',
     ];
 
     /*
@@ -120,8 +108,8 @@ class Document extends Model
     public function scopeInbox($query)
     {
         return $query->whereIn('status', [
-            'received',           // user → clerk
-            'waiting_director',   // clerk → director
+            DocumentStatus::RECEIVED,          // user → clerk
+            DocumentStatus::WAITING_DIRECTOR,  // clerk → director
         ]);
     }
 
@@ -130,6 +118,24 @@ class Document extends Model
     | Helpers / Business Logic
     |--------------------------------------------------------------------------
     */
+
+    // สร้างเลขรับเอกสารภายนอกอัตโนมัติ (ใช้ร่วมกับ DocumentCounter)
+    public static function generateIncomingNumber(): string
+    {
+        return DB::transaction(function () {
+            $counter = DocumentCounter::lockForUpdate()->first();
+
+            if (! $counter) {
+                $counter = DocumentCounter::create([
+                    'last_number' => 0,
+                ]);
+            }
+
+            $counter->increment('last_number');
+
+            return 'IN-' . str_pad($counter->last_number, 3, '0', STR_PAD_LEFT);
+        });
+    }
 
     // เป็นเอกสารรับนอก
     public function isIncoming(): bool
@@ -140,7 +146,7 @@ class Document extends Model
     // เป็น draft
     public function isDraft(): bool
     {
-        return $this->status === 'draft';
+        return $this->status === DocumentStatus::DRAFT;
     }
 
     // ถึงขั้น clerk
@@ -158,10 +164,10 @@ class Document extends Model
     // สามารถยกเลิกเอกสารได้หรือไม่
     public function canBeCancelled(): bool
     {
-        return !in_array($this->status, [
-            'approved',
-            'distributed',
-            'cancelled',
+        return ! in_array($this->status, [
+            DocumentStatus::APPROVED,
+            DocumentStatus::DISTRIBUTED,
+            DocumentStatus::CANCELLED,
         ]);
     }
 
@@ -178,5 +184,4 @@ class Document extends Model
     {
         return self::STATUS_LABELS[$this->status] ?? $this->status;
     }
-    
 }
