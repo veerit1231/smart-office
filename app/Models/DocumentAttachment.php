@@ -10,6 +10,7 @@ class DocumentAttachment extends Model
         'document_id',
         'file_path',
         'file_name',
+        'uploaded_by',
     ];
 
     public function document()

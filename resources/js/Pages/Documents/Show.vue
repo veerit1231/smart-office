@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { router, usePage } from '@inertiajs/vue3'
+import { Link, router, useForm, usePage } from '@inertiajs/vue3'
 import StatusBadge from '@/Components/StatusBadge.vue'
 import WorkflowActions from '@/Components/WorkflowActions.vue'
 import DistributeModal from '@/Components/DistributeModal.vue'
@@ -9,6 +9,8 @@ import AppLayout from '@/Layouts/AppLayout.vue'
 const props = defineProps({
   document: Object,
   canCancel: Boolean,
+  canEdit: Boolean,
+  canUploadAttachment: Boolean,
   users: {
     type: Array,
     default: () => [],
@@ -19,11 +21,15 @@ const page = usePage()
 const user = page.props.auth.user
 const showDistributeModal = ref(false)
 
+const attachmentForm = useForm({
+  file: null,
+})
+
 /* =======================
    permission
 ======================= */
-const canSubmitDraft = computed(() => {
-  if (props.document.status !== 'draft') return false
+const canSubmitOrResubmit = computed(() => {
+  if (!['draft', 'rejected'].includes(props.document.status)) return false
   if (user.role === 'admin') return true
   return props.document.created_by === user.id
 })
@@ -32,7 +38,11 @@ const canSubmitDraft = computed(() => {
    actions
 ======================= */
 const submitDraft = () => {
-  if (!confirm('เมื่อส่งเอกสารแล้วจะไม่สามารถแก้ไขได้ ต้องการส่งหรือไม่?')) {
+  const msg = props.document.status === 'rejected'
+    ? 'ต้องการส่งเอกสารที่แก้ไขแล้วกลับเข้าสู่ระบบหรือไม่?'
+    : 'เมื่อส่งเอกสารแล้วจะไม่สามารถแก้ไขได้ ต้องการส่งหรือไม่?'
+
+  if (!confirm(msg)) {
     return
   }
 
@@ -41,10 +51,21 @@ const submitDraft = () => {
   })
 }
 
+const uploadAttachment = () => {
+  if (!attachmentForm.file) return
+  attachmentForm.post(route('documents.attachments.store', props.document.id), {
+    forceFormData: true,
+    preserveScroll: true,
+    onSuccess: () => attachmentForm.reset(),
+  })
+}
+
 const actionLabelMap = {
   created: 'สร้างเอกสาร',
+  updated: 'แก้ไขเอกสาร',
   received: 'รับเอกสารภายนอกเข้าระบบ',
   submit_user: 'ผู้ใช้ส่งเอกสาร',
+  resubmit_user: 'แก้ไขและส่งเอกสารใหม่',
   submit_clerk: 'เสนอผู้บริหาร',
   approve: 'อนุมัติ',
   reject: 'ตีกลับ',
@@ -87,17 +108,17 @@ const actionLabelMap = {
       </div>
 
       <!-- ========================= -->
-      <!-- Main File & Attachments -->
+      <!-- Main File & Attachments (Private Authorized Routes) -->
       <!-- ========================= -->
       <div
-        v-if="document.file_path || (document.attachments && document.attachments.length)"
+        v-if="document.file_path || (document.attachments && document.attachments.length) || canUploadAttachment"
         class="bg-white rounded shadow p-4 space-y-3"
       >
         <h2 class="font-semibold">📎 ไฟล์เอกสารและไฟล์แนบ</h2>
 
-        <div v-if="document.file_path" class="space-y-2">
+        <div v-if="document.file_path">
           <a
-            :href="`/storage/${document.file_path}`"
+            :href="route('documents.file', document.id)"
             target="_blank"
             class="inline-flex items-center gap-2 text-sm text-blue-600 hover:underline"
           >
@@ -108,7 +129,7 @@ const actionLabelMap = {
         <ul v-if="document.attachments && document.attachments.length" class="space-y-1 text-sm">
           <li v-for="att in document.attachments" :key="att.id">
             <a
-              :href="`/storage/${att.file_path}`"
+              :href="route('documents.attachments.show', [document.id, att.id])"
               target="_blank"
               class="text-blue-600 hover:underline"
             >
@@ -116,20 +137,52 @@ const actionLabelMap = {
             </a>
           </li>
         </ul>
+
+        <form
+          v-if="canUploadAttachment"
+          @submit.prevent="uploadAttachment"
+          class="pt-2 border-t flex flex-wrap items-center gap-3"
+        >
+          <input
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
+            @change="e => attachmentForm.file = e.target.files[0]"
+            class="text-sm border rounded p-1.5"
+          />
+          <button
+            type="submit"
+            :disabled="!attachmentForm.file || attachmentForm.processing"
+            class="px-3 py-1.5 bg-gray-800 text-white text-sm rounded disabled:opacity-50"
+          >
+            {{ attachmentForm.processing ? 'กำลังอัปโหลด...' : 'อัปโหลดไฟล์แนบ' }}
+          </button>
+          <p v-if="attachmentForm.errors.file" class="text-sm text-red-600 w-full">
+            {{ attachmentForm.errors.file }}
+          </p>
+        </form>
       </div>
 
       <!-- ========================= -->
-      <!-- Submit Draft (OWNER ONLY) -->
+      <!-- Edit / Submit / Resubmit -->
       <!-- ========================= -->
       <div
-        v-if="canSubmitDraft"
-        class="bg-white p-4 rounded shadow flex justify-end"
+        v-if="canEdit || canSubmitOrResubmit"
+        class="bg-white p-4 rounded shadow flex flex-wrap items-center justify-end gap-3"
       >
+        <Link
+          v-if="canEdit"
+          :href="route('documents.edit', document.id)"
+          class="px-4 py-2 bg-amber-500 text-white rounded hover:bg-amber-600"
+        >
+          ✏️ แก้ไขเอกสาร
+        </Link>
+
         <button
-          class="px-4 py-2 bg-blue-600 text-white rounded"
+          v-if="canSubmitOrResubmit"
+          class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
           @click="submitDraft"
         >
-          ส่งเอกสาร
+          {{ document.status === 'rejected' ? 'ส่งเอกสารใหม่' : 'ส่งเอกสาร' }}
         </button>
       </div>
 

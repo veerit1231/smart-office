@@ -48,7 +48,7 @@ class ExternalDocumentController extends Controller
     }
 
     /**
-     * 💾 รับเอกสารภายนอกเข้าระบบ
+     * 💾 รับเอกสารภายนอกเข้าระบบ (เก็บไฟล์ใน private local disk)
      */
     public function store(Request $request)
     {
@@ -68,16 +68,14 @@ class ExternalDocumentController extends Controller
             'use_esign'     => 'boolean',
         ]);
 
-        // 📎 เก็บไฟล์
+        // 📎 เก็บไฟล์ใน local (private) เพื่อไม่ให้เข้าถึงผ่าน URL ตรงโดยไม่ล็อกอิน
         $path = $request->file('file')->store(
             'documents/incoming',
-            'public'
+            'local'
         );
 
-        // 🔢 เลขรับอัตโนมัติ (หรือใช้เลขที่ระบุมา)
         $docNo = $data['doc_no'] ?: Document::generateIncomingNumber();
 
-        // 📄 สร้างเอกสารรับนอก
         $document = Document::create([
             'doc_no'        => $docNo,
             'title'         => $data['title'],
@@ -99,7 +97,6 @@ class ExternalDocumentController extends Controller
             ],
         ]);
 
-        // 🧾 log การรับเอกสาร
         DocumentLog::create([
             'document_id' => $document->id,
             'user_id'     => Auth::id(),

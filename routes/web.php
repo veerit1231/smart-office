@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\DocumentWorkflowController;
@@ -34,7 +33,6 @@ Route::middleware(['auth', 'active'])->group(function () {
     |--------------------------------------------------------------------------
     | 📥 Incoming / External Documents (CLERK เท่านั้น)
     |--------------------------------------------------------------------------
-    | วางไว้ก่อน /documents/{document} เพื่อไม่ให้ {document} ดักจับ /documents/incoming
     */
     Route::middleware('role:clerk')->group(function () {
 
@@ -74,15 +72,33 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('document')
         ->name('documents.show');
 
+    Route::get('/documents/{document}/edit', [DocumentController::class, 'edit'])
+        ->whereNumber('document')
+        ->name('documents.edit');
+
+    Route::put('/documents/{document}', [DocumentController::class, 'update'])
+        ->whereNumber('document')
+        ->name('documents.update');
+
     /*
     |--------------------------------------------------------------------------
-    | 📎 Attachments
+    | 📎 Private File Serving & Attachments
     |--------------------------------------------------------------------------
     */
+    Route::get('/documents/{document}/file', [
+        DocumentAttachmentController::class,
+        'showMainFile',
+    ])->whereNumber('document')->name('documents.file');
+
     Route::post('/documents/{document}/attachments', [
         DocumentAttachmentController::class,
         'store',
     ])->whereNumber('document')->name('documents.attachments.store');
+
+    Route::get('/documents/{document}/attachments/{attachment}', [
+        DocumentAttachmentController::class,
+        'show',
+    ])->whereNumber(['document', 'attachment'])->name('documents.attachments.show');
 
     /*
     |--------------------------------------------------------------------------
@@ -157,9 +173,6 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::put('/users/{user}', [UserController::class, 'update'])
                 ->name('users.update');
 
-            // -------------------------
-            // 🗄️ Backup System
-            // -------------------------
             Route::get('/backup', [BackupController::class, 'index'])
                 ->name('backup.index');
 

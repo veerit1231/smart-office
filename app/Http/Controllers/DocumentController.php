@@ -8,6 +8,7 @@ use App\Models\Department;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class DocumentController extends Controller
@@ -19,25 +20,20 @@ class DocumentController extends Controller
     {
         $user = auth()->user();
 
-        /*
-        |--------------------------------------------------------------------------
-        | 1️⃣ Base Query + Relations
-        |--------------------------------------------------------------------------
-        */
         $query = Document::query()
             ->with([
                 'department',
                 'creator:id,name',
             ]);
 
-        /*
-        |--------------------------------------------------------------------------
-        | 2️⃣ Role-based visibility
-        |--------------------------------------------------------------------------
-        */
         if ($user->role === 'user') {
             if ($request->boolean('mine')) {
                 $query->where('created_by', $user->id);
+            } else {
+                $query->where(function ($q) use ($user) {
+                    $q->where('created_by', $user->id)
+                      ->orWhereHas('distributions', fn ($d) => $d->where('user_id', $user->id));
+                });
             }
         } elseif ($user->role === 'clerk') {
             $query->whereIn('status', [
@@ -54,13 +50,7 @@ class DocumentController extends Controller
                 DocumentStatus::APPROVED,
             ]);
         }
-        // admin → เห็นทั้งหมด
 
-        /*
-        |--------------------------------------------------------------------------
-        | 3️⃣ Search
-        |--------------------------------------------------------------------------
-        */
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
@@ -69,11 +59,6 @@ class DocumentController extends Controller
             });
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | 4️⃣ Filters
-        |--------------------------------------------------------------------------
-        */
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
@@ -86,21 +71,11 @@ class DocumentController extends Controller
             $query->where('created_by', $request->creator);
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | 5️⃣ Pagination
-        |--------------------------------------------------------------------------
-        */
         $documents = $query
             ->latest()
             ->paginate(10)
             ->withQueryString();
 
-        /*
-        |--------------------------------------------------------------------------
-        | 6️⃣ Summary
-        |--------------------------------------------------------------------------
-        */
         if ($user->role === 'user') {
             $summary = [
                 'my_documents' => Document::where('created_by', $user->id)->count(),
@@ -109,6 +84,7 @@ class DocumentController extends Controller
                         DocumentStatus::APPROVED,
                         DocumentStatus::REJECTED,
                         DocumentStatus::DISTRIBUTED,
+                        DocumentStatus::CANCELLED,
                     ])
                     ->count(),
                 'approved' => Document::where('created_by', $user->id)
@@ -131,11 +107,6 @@ class DocumentController extends Controller
             ];
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | 7️⃣ Render
-        |--------------------------------------------------------------------------
-        */
         return Inertia::render('Documents/Index', [
             'documents'   => $documents,
             'summary'     => $summary,
@@ -195,10 +166,69 @@ class DocumentController extends Controller
     }
 
     /**
+     * ✏️ หน้าแก้ไขเอกสาร (เฉพาะ draft / rejected)
+     */
+    public function edit(Document $document)
+    {
+        $this->authorize('update', $document);
+
+        return Inertia::render('Documents/Edit', [
+            'document'    => $document,
+            'departments' => Department::orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    /**
+     * 💾 บันทึกการแก้ไขเอกสาร
+     */
+    public function update(Request $request, Document $document)
+    {
+        $this->authorize('update', $document);
+
+        $data = $request->validate([
+            'title'         => ['required', 'string', 'max:255'],
+            'department_id' => ['required', 'exists:departments,id'],
+            'document_date' => ['nullable', 'date'],
+            'file'          => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'remark'        => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $updateData = [
+            'title'         => $data['title'],
+            'department_id' => $data['department_id'],
+            'document_date' => $data['document_date'] ?? $document->document_date,
+        ];
+
+        if ($request->hasFile('file')) {
+            if ($document->file_path) {
+                Storage::disk('local')->delete($document->file_path);
+                Storage::disk('public')->delete($document->file_path);
+            }
+            $updateData['file_path'] = $request->file('file')->store('documents/incoming', 'local');
+        }
+
+        $document->update($updateData);
+
+        $document->logs()->create([
+            'user_id'     => Auth::id(),
+            'action'      => 'updated',
+            'from_status' => $document->status,
+            'to_status'   => $document->status,
+            'remark'      => $data['remark'] ?? 'แก้ไขรายละเอียดเอกสาร',
+        ]);
+
+        return redirect()
+            ->route('documents.show', $document)
+            ->with('success', 'บันทึกการแก้ไขเอกสารเรียบร้อยแล้ว');
+    }
+
+    /**
      * 👁 แสดงเอกสาร
      */
     public function show(Document $document)
     {
+        $this->authorize('view', $document);
+
         $document->load([
             'logs.user',
             'attachments',
@@ -214,10 +244,12 @@ class DocumentController extends Controller
             : [];
 
         return Inertia::render('Documents/Show', [
-            'document'  => $document,
-            'canCancel' => $document->canBeCancelled(),
-            'users'     => $users,
-            'auth'      => [
+            'document'            => $document,
+            'canCancel'           => $document->canBeCancelled(),
+            'canEdit'             => auth()->user()->can('update', $document),
+            'canUploadAttachment' => auth()->user()->can('uploadAttachment', $document),
+            'users'               => $users,
+            'auth'                => [
                 'user' => auth()->user(),
             ],
         ]);

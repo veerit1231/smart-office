@@ -16,50 +16,43 @@ use Illuminate\Support\Facades\DB;
 
 class DocumentWorkflowController extends Controller
 {
-    /*
-    |--------------------------------------------------------------------------
-    | Step constants
-    |--------------------------------------------------------------------------
-    */
     private const STEP_CLERK    = 'clerk';
     private const STEP_DIRECTOR = 'director';
 
     /*
     |--------------------------------------------------------------------------
-    | 1️⃣ USER ส่งเอกสาร (draft → clerk)
+    | 1️⃣ USER ส่งเอกสาร / ส่งใหม่หลังถูกตีกลับ (draft | rejected → clerk)
     |--------------------------------------------------------------------------
     */
     public function submitFromUser(Request $request, Document $document)
     {
-        $this->authorizeRole(['user', 'admin']);
+        $this->authorize('submit', $document);
 
         $request->validate([
             'remark' => 'nullable|string|max:255',
         ]);
 
-        DB::transaction(function () use ($document, $request) {
+        $isResubmit = $document->status === DocumentStatus::REJECTED;
+
+        DB::transaction(function () use ($document, $request, $isResubmit) {
             $document->refresh();
 
             abort_unless(
-                $document->status === DocumentStatus::DRAFT &&
-                (
-                    $document->created_by === Auth::id() ||
-                    Auth::user()->role === 'admin'
-                ),
+                in_array($document->status, [DocumentStatus::DRAFT, DocumentStatus::REJECTED]),
                 403,
-                'คุณไม่สามารถส่งเอกสารนี้ได้'
+                'ไม่สามารถส่งเอกสารได้ในสถานะปัจจุบัน'
             );
 
             $this->transition(
                 document: $document,
-                action: 'submit_user',
+                action: $isResubmit ? 'resubmit_user' : 'submit_user',
                 toStatus: DocumentStatus::RECEIVED,
-                remark: $request->remark ?? 'ผู้ใช้ส่งเอกสาร',
+                remark: $request->remark ?: ($isResubmit ? 'แก้ไขและส่งเอกสารใหม่' : 'ผู้ใช้ส่งเอกสาร'),
                 nextStep: self::STEP_CLERK
             );
         });
 
-        return back()->with('success', 'ส่งเอกสารถึงธุรการเรียบร้อยแล้ว');
+        return back()->with('success', $isResubmit ? 'ส่งเอกสารใหม่ถึงธุรการเรียบร้อยแล้ว' : 'ส่งเอกสารถึงธุรการเรียบร้อยแล้ว');
     }
 
     /*
@@ -78,7 +71,11 @@ class DocumentWorkflowController extends Controller
         DB::transaction(function () use ($document, $request) {
             $document->refresh();
 
-            $this->ensureStatus($document, DocumentStatus::RECEIVED);
+            abort_unless(
+                in_array($document->status, [DocumentStatus::RECEIVED, DocumentStatus::REJECTED]),
+                403,
+                "ไม่สามารถทำรายการนี้ได้ในสถานะ {$document->status}"
+            );
 
             if (is_null($document->doc_no)) {
                 $counter = DocumentCounter::lockForUpdate()->first();
@@ -129,7 +126,6 @@ class DocumentWorkflowController extends Controller
                 nextStep: self::STEP_CLERK
             );
 
-            // notify owner
             $document->load('creator');
             if ($document->creator) {
                 $document->creator->notify(
@@ -137,7 +133,6 @@ class DocumentWorkflowController extends Controller
                 );
             }
 
-            // notify clerks
             User::where('role', 'clerk')->each(fn ($user) =>
                 $user->notify(new DocumentApprovedNotification($document))
             );
@@ -236,6 +231,8 @@ class DocumentWorkflowController extends Controller
     */
     public function cancel(Request $request, Document $document)
     {
+        $this->authorize('view', $document);
+
         if (! $document->canBeCancelled()) {
             abort(403, 'Document cannot be cancelled');
         }
