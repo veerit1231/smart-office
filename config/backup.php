@@ -66,7 +66,10 @@ return [
     /*
      * ❌ ปิด notification ทั้งหมด (ไม่จำเป็น)
      */
-    'notifications' => [],
+    'notifications' => [
+        'notifications' => [],
+        'notifiable' => \Spatie\Backup\Notifications\Notifiable::class,
+    ],
 
     /*
      * ❌ ปิด monitoring (ไม่จำเป็น)

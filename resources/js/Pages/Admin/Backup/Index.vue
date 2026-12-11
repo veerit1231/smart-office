@@ -1,66 +1,145 @@
 <script setup>
-import AdminLayout from '@/Layouts/AdminLayout.vue'
+import AppLayout from '@/Layouts/AppLayout.vue'
 import { router } from '@inertiajs/vue3'
-import { computed } from 'vue'
+import { ref } from 'vue'
+import {
+  HardDriveDownload,
+  Database,
+  Archive,
+  Download,
+  Trash2,
+  RefreshCw,
+} from 'lucide-vue-next'
 
-/**
- * ✅ DEFINE PROPS ให้ Vue รู้จักก่อนใช้งาน
- */
 const props = defineProps({
+  backups: {
+    type: Array,
+    default: () => [],
+  },
   latestBackup: {
     type: Object,
     default: null,
   },
 })
 
-/**
- * (optional) ใช้ computed เพื่อความชัวร์
- */
-const latest = computed(() => props.latestBackup)
+const running = ref(false)
 
-/**
- * Run backup
- */
-const runBackup = () => {
-  if (!confirm('Run backup now?')) return
+const runBackup = (onlyDb = false) => {
+  const label = onlyDb ? 'สำรองเฉพาะฐานข้อมูล' : 'สำรองข้อมูลทั้งหมด (ฐานข้อมูล + ไฟล์แนบ)'
+  if (!confirm(`ต้องการ${label}ตอนนี้หรือไม่?`)) return
 
-  router.post(route('admin.backup.run'), {}, {
-    preserveState: false, // ⭐ บังคับ reset state
-  })
+  running.value = true
+  router.post(
+    route('admin.backup.run'),
+    { only_db: onlyDb },
+    {
+      preserveState: false,
+      onFinish: () => (running.value = false),
+    }
+  )
 }
 
+const deleteBackup = (fileName) => {
+  if (!confirm(`ต้องการลบไฟล์สำรองข้อมูล ${fileName} หรือไม่?`)) return
+
+  router.delete(route('admin.backup.destroy'), {
+    data: { file: fileName },
+    preserveScroll: true,
+  })
+}
 </script>
 
 <template>
-  <AdminLayout title="System Backup">
-    <h1 class="text-xl font-bold mb-4">System Backup</h1>
+  <AppLayout title="ระบบสำรองข้อมูล">
+    <div class="max-w-5xl mx-auto space-y-6">
+      <!-- Header -->
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <HardDriveDownload class="w-5 h-5" />
+          </div>
+          <div>
+            <h1 class="text-2xl font-bold text-slate-900">ระบบสำรองข้อมูล (Backup)</h1>
+            <p class="text-sm text-slate-500">สำรองฐานข้อมูลและไฟล์เอกสารทั้งหมดสำหรับผู้ดูแลระบบและธุรการ</p>
+          </div>
+        </div>
 
-    <div class="bg-white p-4 rounded shadow space-y-3">
-      <!-- ✅ มี backup -->
-      <div v-if="latest">
-        <p><b>Latest backup:</b> {{ latest.name }}</p>
-        <p>Size: {{ latest.size }} MB</p>
-        <p>Created: {{ latest.created_at }}</p>
+        <div class="flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            :disabled="running"
+            @click="runBackup(true)"
+            class="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-medium rounded-xl hover:bg-slate-50 disabled:opacity-50 shadow-sm transition"
+          >
+            <Database class="w-4 h-4 text-sky-600" />
+            {{ running ? 'กำลังสำรอง...' : 'สำรองเฉพาะฐานข้อมูล' }}
+          </button>
 
-        <a
-          :href="route('admin.backup.download')"
-          class="text-blue-600 underline"
-        >
-          Download Backup
-        </a>
+          <button
+            type="button"
+            :disabled="running"
+            @click="runBackup(false)"
+            class="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white text-sm font-medium rounded-xl hover:bg-emerald-700 disabled:opacity-50 shadow-sm transition"
+          >
+            <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': running }" />
+            {{ running ? 'กำลังสำรองข้อมูล...' : 'สำรองข้อมูลทั้งหมด' }}
+          </button>
+        </div>
       </div>
 
-      <!-- ❌ ยังไม่มี backup -->
-      <div v-else class="text-gray-500">
-        No backup found
-      </div>
+      <!-- Backup Files Table -->
+      <div class="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <h2 class="font-semibold text-slate-800 flex items-center gap-2">
+            <Archive class="w-4 h-4 text-slate-500" />
+            ไฟล์สำรองข้อมูลในระบบ ({{ backups.length }} ไฟล์)
+          </h2>
+        </div>
 
-      <button
-        @click="runBackup"
-        class="px-4 py-2 bg-green-600 text-white rounded"
-      >
-        Backup Now
-      </button>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase">
+              <tr>
+                <th class="px-6 py-3 text-left">ชื่อไฟล์</th>
+                <th class="px-6 py-3 text-left w-32">ขนาด</th>
+                <th class="px-6 py-3 text-left w-48">วันที่สร้าง</th>
+                <th class="px-6 py-3 text-right w-44">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr v-for="b in backups" :key="b.name" class="hover:bg-slate-50/80">
+                <td class="px-6 py-3.5 font-mono text-xs text-slate-800">{{ b.name }}</td>
+                <td class="px-6 py-3.5 text-slate-600">{{ b.size }} MB</td>
+                <td class="px-6 py-3.5 text-slate-600 text-xs">{{ b.created_at }}</td>
+                <td class="px-6 py-3.5 text-right space-x-2">
+                  <a
+                    :href="route('admin.backup.download', { file: b.name })"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white transition"
+                  >
+                    <Download class="w-3.5 h-3.5" />
+                    ดาวน์โหลด
+                  </a>
+
+                  <button
+                    type="button"
+                    @click="deleteBackup(b.name)"
+                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition"
+                  >
+                    <Trash2 class="w-3.5 h-3.5" />
+                    ลบ
+                  </button>
+                </td>
+              </tr>
+
+              <tr v-if="!backups.length">
+                <td colspan="4" class="px-6 py-10 text-center text-slate-400">
+                  ยังไม่มีไฟล์สำรองข้อมูล กดปุ่มด้านบนเพื่อเริ่มสำรองข้อมูลได้เลย
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
-  </AdminLayout>
+  </AppLayout>
 </template>

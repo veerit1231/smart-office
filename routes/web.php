@@ -145,7 +145,21 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
-    | 👤 Admin : User Management & Backup (ADMIN เท่านั้น)
+    | 🗄️ Backup System (ADMIN และ CLERK/เจ้าหน้าที่ธุรการ)
+    |--------------------------------------------------------------------------
+    */
+    Route::prefix('admin/backup')
+        ->name('admin.backup.')
+        ->group(function () {
+            Route::get('/', [BackupController::class, 'index'])->name('index');
+            Route::post('/run', [BackupController::class, 'run'])->name('run');
+            Route::get('/download', [BackupController::class, 'download'])->name('download');
+            Route::delete('/delete', [BackupController::class, 'destroy'])->name('destroy');
+        });
+
+    /*
+    |--------------------------------------------------------------------------
+    | 👤 Admin : User Management (ADMIN เท่านั้น)
     |--------------------------------------------------------------------------
     */
     Route::prefix('admin')
@@ -172,15 +186,6 @@ Route::middleware(['auth', 'active'])->group(function () {
 
             Route::put('/users/{user}', [UserController::class, 'update'])
                 ->name('users.update');
-
-            Route::get('/backup', [BackupController::class, 'index'])
-                ->name('backup.index');
-
-            Route::post('/backup/run', [BackupController::class, 'run'])
-                ->name('backup.run');
-
-            Route::get('/backup/download', [BackupController::class, 'download'])
-                ->name('backup.download');
         });
 
     /*

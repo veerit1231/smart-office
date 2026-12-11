@@ -12,10 +12,6 @@ use Inertia\Inertia;
 
 class ExternalDocumentController extends Controller
 {
-    /**
-     * 📥 หน้าเอกสารรับภายนอก (Incoming Index)
-     * clerk เท่านั้น
-     */
     public function index()
     {
         abort_unless(Auth::user()->role === 'clerk', 403);
@@ -34,10 +30,6 @@ class ExternalDocumentController extends Controller
         ]);
     }
 
-    /**
-     * ➕ ฟอร์มรับเอกสารภายนอก
-     * clerk เท่านั้น
-     */
     public function create()
     {
         abort_unless(Auth::user()->role === 'clerk', 403);
@@ -47,9 +39,6 @@ class ExternalDocumentController extends Controller
         ]);
     }
 
-    /**
-     * 💾 รับเอกสารภายนอกเข้าระบบ (เก็บไฟล์ใน private local disk)
-     */
     public function store(Request $request)
     {
         abort_unless(Auth::user()->role === 'clerk', 403);
@@ -68,7 +57,6 @@ class ExternalDocumentController extends Controller
             'use_esign'     => 'boolean',
         ]);
 
-        // 📎 เก็บไฟล์ใน local (private) เพื่อไม่ให้เข้าถึงผ่าน URL ตรงโดยไม่ล็อกอิน
         $path = $request->file('file')->store(
             'documents/incoming',
             'local'
@@ -78,6 +66,7 @@ class ExternalDocumentController extends Controller
 
         $document = Document::create([
             'doc_no'        => $docNo,
+            'doc_year'      => now()->year + 543,
             'title'         => $data['title'],
             'type'          => 'incoming',
             'status'        => DocumentStatus::RECEIVED,

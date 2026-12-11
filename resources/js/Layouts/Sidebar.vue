@@ -19,6 +19,7 @@ const page = usePage()
 
 const isUser = computed(() => user.value?.role === 'user' || isAdmin.value)
 const isClerk = computed(() => user.value?.role === 'clerk' || isAdmin.value)
+const canBackup = computed(() => ['admin', 'clerk'].includes(user.value?.role))
 const pendingCount = computed(() => page.props.pendingCount ?? 0)
 
 const currentUrl = computed(() => page.url)
@@ -115,13 +116,13 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
         </ul>
       </div>
 
-      <!-- ผู้ดูแลระบบ -->
-      <div v-if="isAdmin">
+      <!-- จัดการระบบ & สำรองข้อมูล -->
+      <div v-if="isAdmin || canBackup">
         <div class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-          ผู้ดูแลระบบ
+          จัดการระบบ
         </div>
         <ul class="space-y-1">
-          <li>
+          <li v-if="isAdmin">
             <Link
               :href="route('admin.users.index')"
               class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
@@ -134,7 +135,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
             </Link>
           </li>
 
-          <li>
+          <li v-if="isAdmin">
             <Link
               :href="route('departments.index')"
               class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
@@ -147,7 +148,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
             </Link>
           </li>
 
-          <li>
+          <li v-if="canBackup">
             <Link
               :href="route('admin.backup.index')"
               class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
@@ -156,7 +157,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
                 : 'hover:bg-slate-800/80 hover:text-white'"
             >
               <HardDriveDownload class="w-4 h-4 shrink-0" />
-              <span>Backup System</span>
+              <span>สำรองข้อมูล (Backup)</span>
             </Link>
           </li>
         </ul>

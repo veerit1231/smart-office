@@ -19,11 +19,6 @@ class DocumentWorkflowController extends Controller
     private const STEP_CLERK    = 'clerk';
     private const STEP_DIRECTOR = 'director';
 
-    /*
-    |--------------------------------------------------------------------------
-    | 1️⃣ USER ส่งเอกสาร / ส่งใหม่หลังถูกตีกลับ (draft | rejected → clerk)
-    |--------------------------------------------------------------------------
-    */
     public function submitFromUser(Request $request, Document $document)
     {
         $this->authorize('submit', $document);
@@ -55,11 +50,6 @@ class DocumentWorkflowController extends Controller
         return back()->with('success', $isResubmit ? 'ส่งเอกสารใหม่ถึงธุรการเรียบร้อยแล้ว' : 'ส่งเอกสารถึงธุรการเรียบร้อยแล้ว');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 2️⃣ CLERK เสนอเอกสาร → ผอ.
-    |--------------------------------------------------------------------------
-    */
     public function submit(Request $request, Document $document)
     {
         $this->authorizeRole(['clerk', 'admin']);
@@ -78,17 +68,9 @@ class DocumentWorkflowController extends Controller
             );
 
             if (is_null($document->doc_no)) {
-                $counter = DocumentCounter::lockForUpdate()->first();
-
-                if (! $counter) {
-                    $counter = DocumentCounter::create([
-                        'last_number' => 0,
-                    ]);
-                }
-
-                $counter->increment('last_number');
-
-                $document->doc_no = str_pad($counter->last_number, 3, '0', STR_PAD_LEFT);
+                $generated = DocumentCounter::nextNumber($document->type === 'incoming' ? 'incoming' : 'internal');
+                $document->doc_no   = $generated['formatted'];
+                $document->doc_year = $generated['year'];
                 $document->save();
             }
 
@@ -104,11 +86,6 @@ class DocumentWorkflowController extends Controller
         return back()->with('success', 'เสนอผู้บริหารเรียบร้อยแล้ว');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 3️⃣ DIRECTOR อนุมัติ
-    |--------------------------------------------------------------------------
-    */
     public function approve(Document $document)
     {
         $this->authorizeRole(['director', 'admin']);
@@ -141,11 +118,6 @@ class DocumentWorkflowController extends Controller
         return back()->with('success', 'อนุมัติเอกสารเรียบร้อยแล้ว');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 4️⃣ DIRECTOR ตีกลับ
-    |--------------------------------------------------------------------------
-    */
     public function reject(Request $request, Document $document)
     {
         $this->authorizeRole(['director', 'admin']);
@@ -171,11 +143,6 @@ class DocumentWorkflowController extends Controller
         return back()->with('success', 'ตีกลับเอกสารแล้ว');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 5️⃣ CLERK แจกจ่าย
-    |--------------------------------------------------------------------------
-    */
     public function distribute(Request $request, Document $document)
     {
         $this->authorizeRole(['clerk', 'admin']);
@@ -224,11 +191,6 @@ class DocumentWorkflowController extends Controller
         return back()->with('success', 'แจกจ่ายเอกสารเรียบร้อยแล้ว');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | 6️⃣ ยกเลิกเอกสาร
-    |--------------------------------------------------------------------------
-    */
     public function cancel(Request $request, Document $document)
     {
         $this->authorize('view', $document);
@@ -260,11 +222,6 @@ class DocumentWorkflowController extends Controller
         return back()->with('success', 'ยกเลิกเอกสารเรียบร้อยแล้ว');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
     private function authorizeRole(array $roles): void
     {
         abort_unless(
