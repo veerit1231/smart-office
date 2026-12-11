@@ -150,7 +150,7 @@ class DocumentWorkflowController extends Controller
         $data = $request->validate([
             'user_ids'   => ['required', 'array', 'min:1'],
             'user_ids.*' => ['exists:users,id'],
-            'remark'     => ['nullable', 'string', 'max:255'],
+            'remark'     => ['nullable', 'string|max:255'],
         ]);
 
         DB::transaction(function () use ($document, $data) {
@@ -191,35 +191,66 @@ class DocumentWorkflowController extends Controller
         return back()->with('success', 'แจกจ่ายเอกสารเรียบร้อยแล้ว');
     }
 
+    /**
+     * 🚫 ยกเลิกเอกสาร / ยกเลิกเลขหนังสือ (กรณียังไม่อนุมัติ)
+     */
     public function cancel(Request $request, Document $document)
     {
         $this->authorize('view', $document);
 
+        $user = Auth::user();
+        $canCancelByRole = in_array($user->role, ['admin', 'clerk', 'director'])
+            || ($document->created_by === $user->id && in_array($document->status, [DocumentStatus::DRAFT, DocumentStatus::REJECTED]));
+
+        abort_unless($canCancelByRole, 403, 'คุณไม่มีสิทธิ์ยกเลิกเอกสารนี้');
+
         if (! $document->canBeCancelled()) {
-            abort(403, 'Document cannot be cancelled');
+            abort(403, 'ไม่สามารถยกเลิกเอกสารที่อนุมัติหรือแจกจ่ายแล้วได้');
         }
 
-        $request->validate([
+        $data = $request->validate([
             'remark' => 'required|string|max:255',
         ]);
 
-        $fromStatus = $document->status;
+        $voidedDocNo = $document->doc_no;
 
-        $document->update([
-            'status'       => DocumentStatus::CANCELLED,
-            'current_step' => null,
-        ]);
+        DB::transaction(function () use ($document, $data, $user, $voidedDocNo) {
+            $document->refresh();
 
-        DocumentLog::create([
-            'document_id' => $document->id,
-            'user_id'     => auth()->id(),
-            'action'      => 'cancel',
-            'from_status' => $fromStatus,
-            'to_status'   => DocumentStatus::CANCELLED,
-            'remark'      => $request->remark,
-        ]);
+            $fromStatus = $document->status;
+            $meta = $document->meta ?? [];
 
-        return back()->with('success', 'ยกเลิกเอกสารเรียบร้อยแล้ว');
+            if ($voidedDocNo) {
+                $meta['voided_doc_no'] = $voidedDocNo;
+                $meta['voided_at']     = now()->toDateTimeString();
+                $meta['voided_by']     = $user->name;
+            }
+
+            $document->update([
+                'status'       => DocumentStatus::CANCELLED,
+                'current_step' => null,
+                'meta'         => $meta,
+            ]);
+
+            $logRemark = $voidedDocNo
+                ? "ยกเลิกเลข {$voidedDocNo} ({$data['remark']})"
+                : $data['remark'];
+
+            DocumentLog::create([
+                'document_id' => $document->id,
+                'user_id'     => $user->id,
+                'action'      => 'cancel',
+                'from_status' => $fromStatus,
+                'to_status'   => DocumentStatus::CANCELLED,
+                'remark'      => $logRemark,
+            ]);
+        });
+
+        $msg = $voidedDocNo
+            ? "ยกเลิกเลข {$voidedDocNo} เรียบร้อยแล้ว (เอกสารฉบับถัดไปจะข้ามไปเลขต่อไป)"
+            : 'ยกเลิกเอกสารเรียบร้อยแล้ว';
+
+        return back()->with('success', $msg);
     }
 
     private function authorizeRole(array $roles): void
