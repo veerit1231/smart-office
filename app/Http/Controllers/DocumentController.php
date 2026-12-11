@@ -21,7 +21,8 @@ class DocumentController extends Controller
             ->with([
                 'department',
                 'creator:id,name',
-            ]);
+            ])
+            ->withCount('attachments');
 
         if ($user->role === 'user') {
             if ($request->boolean('mine')) {
@@ -56,21 +57,58 @@ class DocumentController extends Controller
             });
         }
 
+        if ($request->filled('type') && in_array($request->type, ['internal', 'incoming'])) {
+            $query->where('type', $request->type);
+        }
+
         if ($request->filled('status')) {
-            $query->where('status', $request->status);
+            if ($request->status === 'pending') {
+                $query->whereIn('status', [
+                    DocumentStatus::DRAFT,
+                    DocumentStatus::RECEIVED,
+                    DocumentStatus::WAITING_DIRECTOR,
+                ]);
+            } else {
+                $query->where('status', $request->status);
+            }
         }
 
         if ($request->filled('department')) {
             $query->where('department_id', $request->department);
         }
 
+        if ($request->filled('year')) {
+            $buddhistYear = (int) $request->year;
+            $christianYear = $buddhistYear - 543;
+            $query->where(function ($q) use ($buddhistYear, $christianYear) {
+                $q->where('doc_year', $buddhistYear)
+                  ->orWhereYear('document_date', $christianYear)
+                  ->orWhere(function ($sub) use ($christianYear) {
+                      $sub->whereNull('document_date')->whereYear('created_at', $christianYear);
+                  });
+            });
+        }
+
+        if ($request->boolean('urgent')) {
+            $query->where('meta->urgent', true);
+        }
+
         if ($request->filled('creator')) {
             $query->where('created_by', $request->creator);
         }
 
+        $sort = in_array($request->sort, ['created_at', 'document_date', 'doc_no'])
+            ? $request->sort
+            : 'created_at';
+        $direction = $request->direction === 'asc' ? 'asc' : 'desc';
+        $perPage = in_array((int) $request->per_page, [10, 15, 30, 50])
+            ? (int) $request->per_page
+            : 15;
+
         $documents = $query
-            ->latest()
-            ->paginate(10)
+            ->orderBy($sort, $direction)
+            ->orderBy('id', 'desc')
+            ->paginate($perPage)
             ->withQueryString();
 
         if ($user->role === 'user') {
@@ -104,18 +142,42 @@ class DocumentController extends Controller
             ];
         }
 
+        $currentThaiYear = now()->year + 543;
+        $docYears = Document::whereNotNull('doc_year')
+            ->distinct()
+            ->pluck('doc_year')
+            ->map(fn ($y) => (int) $y);
+        $dateYears = Document::whereNotNull('document_date')
+            ->selectRaw('DISTINCT YEAR(document_date) as y')
+            ->pluck('y')
+            ->map(fn ($y) => (int) $y + 543);
+        $years = collect([$currentThaiYear])
+            ->merge($docYears)
+            ->merge($dateYears)
+            ->filter(fn ($y) => $y > 2500)
+            ->unique()
+            ->sortDesc()
+            ->values();
+
         return Inertia::render('Documents/Index', [
             'documents'   => $documents,
             'summary'     => $summary,
             'statuses'    => Document::STATUS_LABELS,
             'departments' => Department::orderBy('name')->get(['id', 'name']),
-            'filters'     => $request->only([
-                'search',
-                'status',
-                'department',
-                'mine',
-                'creator',
-            ]),
+            'years'       => $years,
+            'filters'     => [
+                'search'     => $request->input('search', ''),
+                'type'       => $request->input('type', ''),
+                'status'     => $request->input('status', ''),
+                'department' => $request->input('department', ''),
+                'year'       => $request->input('year', ''),
+                'urgent'     => $request->boolean('urgent'),
+                'mine'       => $request->boolean('mine'),
+                'creator'    => $request->input('creator', ''),
+                'sort'       => $sort,
+                'direction'  => $direction,
+                'per_page'   => $perPage,
+            ],
         ]);
     }
 
@@ -130,7 +192,7 @@ class DocumentController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'title'         => ['required', 'string', 'max:255'],
+            'title'         => ['required', 'string', 'max:2000'],
             'department_id' => ['required', 'exists:departments,id'],
             'document_date' => ['nullable', 'date'],
             'file'          => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx', 'max:10240'],
@@ -203,7 +265,7 @@ class DocumentController extends Controller
         $this->authorize('update', $document);
 
         $data = $request->validate([
-            'title'         => ['required', 'string', 'max:255'],
+            'title'         => ['required', 'string', 'max:2000'],
             'department_id' => ['required', 'exists:departments,id'],
             'document_date' => ['nullable', 'date'],
             'file'          => ['nullable', 'file', 'mimes:pdf', 'max:10240'],

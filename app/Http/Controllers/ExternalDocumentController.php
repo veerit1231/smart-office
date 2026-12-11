@@ -46,7 +46,7 @@ class ExternalDocumentController extends Controller
         $data = $request->validate([
             'file'          => 'required|file|mimes:pdf|max:10240',
             'department_id' => 'required|exists:departments,id',
-            'title'         => 'required|string|max:255',
+            'title'         => 'required|string|max:2000',
             'doc_no'        => 'nullable|string|max:100',
             'doc_date'      => 'required|date',
             'received_date' => 'required|date',

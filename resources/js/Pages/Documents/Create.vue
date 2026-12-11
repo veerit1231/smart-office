@@ -75,11 +75,11 @@ const submit = (sendNow = false) => {
           <label class="block text-sm font-medium text-slate-700 mb-1.5">
             เรื่อง <span class="text-rose-500">*</span>
           </label>
-          <input
+          <textarea
             v-model="form.title"
-            type="text"
+            rows="3"
             class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-            placeholder="ระบุชื่อเรื่องเอกสาร"
+            placeholder="ระบุชื่อเรื่องเอกสาร (รองรับชื่อโครงการยาวได้สูงสุด 2,000 ตัวอักษร)"
           />
           <p v-if="form.errors.title" class="text-rose-600 text-xs mt-1.5 flex items-center gap-1">
             <AlertCircle class="w-3.5 h-3.5" /> {{ form.errors.title }}

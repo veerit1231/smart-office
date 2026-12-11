@@ -16,6 +16,11 @@ import {
   Plus,
   ExternalLink,
   RotateCcw,
+  Paperclip,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Flame,
 } from 'lucide-vue-next'
 
 dayjs.locale('th')
@@ -28,6 +33,10 @@ const props = defineProps({
   users: Array,
   departments: Array,
   statuses: Object,
+  years: {
+    type: Array,
+    default: () => [],
+  },
   filters: {
     type: Object,
     default: () => ({}),
@@ -48,9 +57,15 @@ const role = computed(() => page.props.auth.user.role)
 
 const filterForm = ref({
   search: props.filters.search || '',
+  type: props.filters.type || '',
   status: props.filters.status || '',
   department: props.filters.department || '',
-  mine: props.filters.mine || false,
+  year: props.filters.year || '',
+  urgent: Boolean(props.filters.urgent),
+  mine: Boolean(props.filters.mine),
+  sort: props.filters.sort || 'created_at',
+  direction: props.filters.direction || 'desc',
+  per_page: Number(props.filters.per_page) || 15,
 })
 
 watch(
@@ -64,16 +79,59 @@ watch(
         replace: true,
       }
     )
-  }, 400),
+  }, 350),
   { deep: true }
 )
+
+const hasActiveFilters = computed(() => {
+  return Boolean(
+    filterForm.value.search ||
+    filterForm.value.type ||
+    filterForm.value.status ||
+    filterForm.value.department ||
+    filterForm.value.year ||
+    filterForm.value.urgent ||
+    filterForm.value.mine
+  )
+})
 
 const filterByStatus = (statusKey) => {
   filterForm.value.status = filterForm.value.status === statusKey ? '' : statusKey
 }
 
 const resetFilters = () => {
-  filterForm.value = { search: '', status: '', department: '', mine: false }
+  filterForm.value = {
+    search: '',
+    type: '',
+    status: '',
+    department: '',
+    year: '',
+    urgent: false,
+    mine: false,
+    sort: 'created_at',
+    direction: 'desc',
+    per_page: filterForm.value.per_page || 15,
+  }
+}
+
+const toggleSort = (column) => {
+  if (filterForm.value.sort === column) {
+    filterForm.value.direction = filterForm.value.direction === 'asc' ? 'desc' : 'asc'
+  } else {
+    filterForm.value.sort = column
+    filterForm.value.direction = 'desc'
+  }
+}
+
+const formatThaiDate = (dateStr) => {
+  if (!dateStr) return '-'
+  const d = dayjs(dateStr)
+  if (!d.isValid()) return '-'
+  return `${d.format('DD/MM')}/${d.year() + 543}`
+}
+
+const hasAttachment = (doc) => {
+  return Boolean(doc.file_path || (doc.attachments_count && doc.attachments_count > 0))
 }
 
 /* =======================
@@ -165,12 +223,13 @@ const closeDistribute = () => {
       </div>
     </div>
 
-    <!-- Summary Cards (คลิกเพื่อกรองสถานะได้) -->
+    <!-- Summary Cards (คลิกเพื่อกรองสถานะได้ทุกการ์ด) -->
     <div v-if="summary" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <button
         type="button"
-        @click="filterByStatus('')"
-        class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-sm text-left hover:border-indigo-300 transition flex items-center gap-4"
+        @click="filterForm.status = ''"
+        class="bg-white rounded-xl border p-4 shadow-sm text-left transition flex items-center gap-4"
+        :class="filterForm.status === '' ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-slate-200/80 hover:border-indigo-300'"
       >
         <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
           <FileText class="w-5 h-5" />
@@ -181,7 +240,12 @@ const closeDistribute = () => {
         </div>
       </button>
 
-      <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-sm flex items-center gap-4">
+      <button
+        type="button"
+        @click="filterByStatus('pending')"
+        class="bg-white rounded-xl border p-4 shadow-sm text-left transition flex items-center gap-4"
+        :class="filterForm.status === 'pending' ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200/80 hover:border-amber-300'"
+      >
         <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
           <Clock class="w-5 h-5" />
         </div>
@@ -189,7 +253,7 @@ const closeDistribute = () => {
           <div class="text-xs text-slate-500">รอดำเนินการ</div>
           <div class="text-2xl font-bold text-slate-900">{{ summary.pending ?? 0 }}</div>
         </div>
-      </div>
+      </button>
 
       <button
         type="button"
@@ -223,9 +287,9 @@ const closeDistribute = () => {
     </div>
 
     <!-- Filter Card -->
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200/80 p-5">
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-        <div>
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200/80 p-5 space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="lg:col-span-2">
           <label class="text-xs font-medium text-slate-500 mb-1.5 block">ค้นหา</label>
           <div class="relative">
             <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -238,12 +302,25 @@ const closeDistribute = () => {
         </div>
 
         <div>
+          <label class="text-xs font-medium text-slate-500 mb-1.5 block">ประเภท</label>
+          <select
+            v-model="filterForm.type"
+            class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+          >
+            <option value="">ทุกประเภท</option>
+            <option value="internal">ภายใน</option>
+            <option value="incoming">รับนอก</option>
+          </select>
+        </div>
+
+        <div>
           <label class="text-xs font-medium text-slate-500 mb-1.5 block">สถานะ</label>
           <select
             v-model="filterForm.status"
             class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           >
             <option value="">ทุกสถานะ</option>
+            <option value="pending">รอดำเนินการทั้งหมด</option>
             <option v-for="(label, key) in statuses" :key="key" :value="key">
               {{ label }}
             </option>
@@ -251,20 +328,44 @@ const closeDistribute = () => {
         </div>
 
         <div>
-          <label class="text-xs font-medium text-slate-500 mb-1.5 block">หน่วยงาน</label>
+          <label class="text-xs font-medium text-slate-500 mb-1.5 block">ปี พ.ศ.</label>
           <select
-            v-model="filterForm.department"
+            v-model="filterForm.year"
             class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           >
-            <option value="">ทุกหน่วยงาน</option>
-            <option v-for="d in departments" :key="d.id" :value="d.id">
-              {{ d.name }}
+            <option value="">ทุกปี</option>
+            <option v-for="y in years" :key="y" :value="y">
+              ปี {{ y }}
             </option>
           </select>
         </div>
+      </div>
 
-        <div class="flex items-center justify-between md:justify-end gap-3">
-          <label v-if="role === 'user'" class="inline-flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="w-56">
+            <select
+              v-model="filterForm.department"
+              class="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            >
+              <option value="">ทุกหน่วยงาน</option>
+              <option v-for="d in departments" :key="d.id" :value="d.id">
+                {{ d.name }}
+              </option>
+            </select>
+          </div>
+
+          <label class="inline-flex items-center gap-2 text-sm text-slate-600 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              v-model="filterForm.urgent"
+              class="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+            />
+            <Flame class="w-3.5 h-3.5 text-rose-500" />
+            <span>เฉพาะเรื่องด่วน</span>
+          </label>
+
+          <label v-if="role === 'user'" class="inline-flex items-center gap-2 text-sm text-slate-600 cursor-pointer select-none">
             <input
               type="checkbox"
               v-model="filterForm.mine"
@@ -272,16 +373,17 @@ const closeDistribute = () => {
             />
             <span>เฉพาะของฉัน</span>
           </label>
-
-          <button
-            v-if="filterForm.search || filterForm.status || filterForm.department || filterForm.mine"
-            @click="resetFilters"
-            class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-rose-600 px-2.5 py-2 rounded-lg hover:bg-rose-50 transition"
-          >
-            <RotateCcw class="w-3.5 h-3.5" />
-            ล้างตัวกรอง
-          </button>
         </div>
+
+        <button
+          v-if="hasActiveFilters"
+          type="button"
+          @click="resetFilters"
+          class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-rose-600 px-3 py-1.5 rounded-lg hover:bg-rose-50 transition"
+        >
+          <RotateCcw class="w-3.5 h-3.5" />
+          ล้างตัวกรอง
+        </button>
       </div>
     </div>
 
@@ -291,12 +393,34 @@ const closeDistribute = () => {
         <table class="min-w-full text-sm">
           <thead class="bg-slate-50 border-b border-slate-200">
             <tr class="text-slate-600 text-xs uppercase tracking-wider">
-              <th class="px-4 py-3.5 text-left w-28">เลขที่</th>
+              <th class="px-4 py-3.5 text-left w-32">
+                <button
+                  type="button"
+                  @click="toggleSort('doc_no')"
+                  class="inline-flex items-center gap-1 hover:text-indigo-600 transition font-semibold"
+                >
+                  <span>เลขที่</span>
+                  <ArrowUp v-if="filterForm.sort === 'doc_no' && filterForm.direction === 'asc'" class="w-3.5 h-3.5 text-indigo-600" />
+                  <ArrowDown v-else-if="filterForm.sort === 'doc_no' && filterForm.direction === 'desc'" class="w-3.5 h-3.5 text-indigo-600" />
+                  <ArrowUpDown v-else class="w-3.5 h-3.5 text-slate-400" />
+                </button>
+              </th>
               <th class="px-4 py-3.5 text-left">เรื่อง</th>
               <th class="px-4 py-3.5 text-left w-44">หน่วยงาน</th>
-              <th class="px-4 py-3.5 text-left w-40">ผู้สร้าง</th>
-              <th class="px-4 py-3.5 text-left w-28">ประเภท</th>
-              <th class="px-4 py-3.5 text-left w-32">วันที่เอกสาร</th>
+              <th class="px-4 py-3.5 text-left w-36">ผู้สร้าง</th>
+              <th class="px-4 py-3.5 text-left w-24">ประเภท</th>
+              <th class="px-4 py-3.5 text-left w-32">
+                <button
+                  type="button"
+                  @click="toggleSort('document_date')"
+                  class="inline-flex items-center gap-1 hover:text-indigo-600 transition font-semibold"
+                >
+                  <span>วันที่เอกสาร</span>
+                  <ArrowUp v-if="filterForm.sort === 'document_date' && filterForm.direction === 'asc'" class="w-3.5 h-3.5 text-indigo-600" />
+                  <ArrowDown v-else-if="filterForm.sort === 'document_date' && filterForm.direction === 'desc'" class="w-3.5 h-3.5 text-indigo-600" />
+                  <ArrowUpDown v-else class="w-3.5 h-3.5 text-slate-400" />
+                </button>
+              </th>
               <th class="px-4 py-3.5 text-left w-36">สถานะ</th>
               <th class="px-4 py-3.5 text-right w-28">จัดการ</th>
             </tr>
@@ -308,16 +432,34 @@ const closeDistribute = () => {
               :key="doc.id"
               class="hover:bg-slate-50/80 transition"
             >
-              <td class="px-4 py-3.5 font-mono text-xs font-semibold text-indigo-700">
-                <span v-if="doc.doc_no">{{ String(doc.doc_no).padStart(3, '0') }}</span>
-                <span v-else class="text-slate-400 font-sans font-normal italic">รอออกเลข</span>
+              <td class="px-4 py-3.5 font-mono text-xs font-semibold">
+                <Link
+                  :href="route('documents.show', doc.id)"
+                  class="hover:underline"
+                  :class="doc.doc_no ? 'text-indigo-700' : 'text-slate-400 font-sans font-normal italic'"
+                >
+                  {{ doc.doc_no ? String(doc.doc_no).padStart(3, '0') : 'รอออกเลข' }}
+                </Link>
               </td>
 
               <td class="px-4 py-3.5">
-                <div class="flex items-center gap-2">
-                  <span class="font-medium text-slate-800 line-clamp-2" :title="doc.title">
+                <div class="flex items-start gap-2">
+                  <Link
+                    :href="route('documents.show', doc.id)"
+                    class="font-medium text-slate-800 hover:text-indigo-600 line-clamp-2 transition"
+                    :title="doc.title"
+                  >
                     {{ doc.title }}
+                  </Link>
+
+                  <span
+                    v-if="hasAttachment(doc)"
+                    class="inline-flex items-center text-slate-400 shrink-0 mt-0.5"
+                    title="มีไฟล์แนบ"
+                  >
+                    <Paperclip class="w-3.5 h-3.5" />
                   </span>
+
                   <span
                     v-if="doc.meta?.urgent"
                     class="px-2 py-0.5 text-[11px] font-semibold bg-rose-100 text-rose-700 rounded-full shrink-0"
@@ -353,8 +495,8 @@ const closeDistribute = () => {
                 </span>
               </td>
 
-              <td class="px-4 py-3.5 text-slate-600 text-xs">
-                {{ doc.document_date ? dayjs(doc.document_date).format('DD/MM/YYYY') : '-' }}
+              <td class="px-4 py-3.5 text-slate-600 text-xs whitespace-nowrap">
+                {{ formatThaiDate(doc.document_date) }}
               </td>
 
               <td class="px-4 py-3.5">
@@ -386,8 +528,24 @@ const closeDistribute = () => {
         v-if="documents.links"
         class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-3 text-xs text-slate-500"
       >
-        <div>
-          แสดง {{ documents.from ?? 0 }}–{{ documents.to ?? 0 }} จาก {{ documents.total ?? 0 }} รายการ
+        <div class="flex items-center gap-3">
+          <span>
+            แสดง {{ documents.from ?? 0 }}–{{ documents.to ?? 0 }} จาก {{ documents.total ?? 0 }} รายการ
+          </span>
+
+          <div class="flex items-center gap-1.5">
+            <span>แสดง</span>
+            <select
+              v-model.number="filterForm.per_page"
+              class="px-2 py-1 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:ring-1 focus:ring-indigo-500"
+            >
+              <option :value="10">10</option>
+              <option :value="15">15</option>
+              <option :value="30">30</option>
+              <option :value="50">50</option>
+            </select>
+            <span>รายการ</span>
+          </div>
         </div>
 
         <div class="flex gap-1 flex-wrap">
