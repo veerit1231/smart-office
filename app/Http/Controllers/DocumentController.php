@@ -13,9 +13,6 @@ use Inertia\Inertia;
 
 class DocumentController extends Controller
 {
-    /**
-     * 📥 Inbox / รายการเอกสาร
-     */
     public function index(Request $request)
     {
         $user = auth()->user();
@@ -122,9 +119,6 @@ class DocumentController extends Controller
         ]);
     }
 
-    /**
-     * ➕ หน้า Create เอกสาร
-     */
     public function create()
     {
         return Inertia::render('Documents/Create', [
@@ -133,41 +127,67 @@ class DocumentController extends Controller
         ]);
     }
 
-    /**
-     * 💾 สร้างเอกสาร (Draft)
-     */
     public function store(Request $request)
     {
         $data = $request->validate([
             'title'         => ['required', 'string', 'max:255'],
             'department_id' => ['required', 'exists:departments,id'],
             'document_date' => ['nullable', 'date'],
+            'file'          => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx', 'max:10240'],
+            'urgent'        => ['nullable', 'boolean'],
+            'remark'        => ['nullable', 'string', 'max:255'],
+            'submit_now'    => ['nullable', 'boolean'],
         ]);
+
+        $submitNow = $request->boolean('submit_now');
+        $status = $submitNow ? DocumentStatus::RECEIVED : DocumentStatus::DRAFT;
 
         $document = Document::create([
             'title'         => $data['title'],
+            'type'          => 'internal',
             'department_id' => $data['department_id'],
             'document_date' => $data['document_date'] ?? now()->toDateString(),
             'created_by'    => Auth::id(),
-            'status'        => DocumentStatus::DRAFT,
+            'status'        => $status,
+            'current_step'  => $submitNow ? 'clerk' : null,
+            'meta'          => [
+                'urgent' => $request->boolean('urgent'),
+            ],
         ]);
+
+        if ($request->hasFile('file')) {
+            $file = $request->file('file');
+            $path = $file->store('documents/attachments', 'local');
+            $document->attachments()->create([
+                'file_name'   => $file->getClientOriginalName(),
+                'file_path'   => $path,
+                'uploaded_by' => Auth::id(),
+            ]);
+        }
 
         $document->logs()->create([
             'user_id'     => Auth::id(),
             'action'      => 'created',
             'from_status' => null,
             'to_status'   => DocumentStatus::DRAFT,
-            'remark'      => 'สร้างเอกสาร',
+            'remark'      => $data['remark'] ?? 'สร้างเอกสาร',
         ]);
+
+        if ($submitNow) {
+            $document->logs()->create([
+                'user_id'     => Auth::id(),
+                'action'      => 'submit_user',
+                'from_status' => DocumentStatus::DRAFT,
+                'to_status'   => DocumentStatus::RECEIVED,
+                'remark'      => $data['remark'] ?? 'ผู้ใช้ส่งเอกสารถึงธุรการ',
+            ]);
+        }
 
         return redirect()
             ->route('documents.index')
-            ->with('success', 'สร้างเอกสารเรียบร้อยแล้ว');
+            ->with('success', $submitNow ? 'สร้างและส่งเอกสารถึงธุรการเรียบร้อยแล้ว' : 'บันทึกร่างเอกสารเรียบร้อยแล้ว');
     }
 
-    /**
-     * ✏️ หน้าแก้ไขเอกสาร (เฉพาะ draft / rejected)
-     */
     public function edit(Document $document)
     {
         $this->authorize('update', $document);
@@ -178,9 +198,6 @@ class DocumentController extends Controller
         ]);
     }
 
-    /**
-     * 💾 บันทึกการแก้ไขเอกสาร
-     */
     public function update(Request $request, Document $document)
     {
         $this->authorize('update', $document);
@@ -222,9 +239,6 @@ class DocumentController extends Controller
             ->with('success', 'บันทึกการแก้ไขเอกสารเรียบร้อยแล้ว');
     }
 
-    /**
-     * 👁 แสดงเอกสาร
-     */
     public function show(Document $document)
     {
         $this->authorize('view', $document);

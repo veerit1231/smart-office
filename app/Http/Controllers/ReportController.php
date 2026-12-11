@@ -10,21 +10,18 @@ use Inertia\Inertia;
 
 class ReportController extends Controller
 {
-    /**
-     * รายงานเอกสาร (แยกตามประเภท)
-     */
     public function documents(Request $request)
     {
         $filters = [
-            'type'       => $request->input('type'),        // incoming | internal
-            'department' => $request->input('department'),  // department_id
+            'type'       => $request->input('type'),
+            'department' => $request->input('department'),
             'status'     => $request->input('status'),
             'from'       => $request->input('from'),
             'to'         => $request->input('to'),
         ];
 
         $query = Document::query()
-            ->with('department');
+            ->with(['department', 'creator:id,name']);
 
         if ($filters['type']) {
             $query->where('type', $filters['type']);
@@ -45,27 +42,30 @@ class ReportController extends Controller
             ]);
         }
 
-        $documents = $query
-            ->latest()
-            ->get();
+        $documents = $query->latest()->get();
 
         $summary = [
-            'total'     => $documents->count(),
-            'incoming'  => $documents->where('type', 'incoming')->count(),
-            'internal'  => $documents->where('type', 'internal')->count(),
-            'approved'  => $documents->where('status', DocumentStatus::APPROVED)->count(),
-            'rejected'  => $documents->where('status', DocumentStatus::REJECTED)->count(),
-            'waiting'   => $documents->whereIn('status', [
+            'total'       => $documents->count(),
+            'incoming'    => $documents->where('type', 'incoming')->count(),
+            'internal'    => $documents->where('type', 'internal')->count(),
+            'approved'    => $documents->whereIn('status', [
+                DocumentStatus::APPROVED,
+                DocumentStatus::DISTRIBUTED,
+            ])->count(),
+            'rejected'    => $documents->where('status', DocumentStatus::REJECTED)->count(),
+            'waiting'     => $documents->whereIn('status', [
                 DocumentStatus::WAITING_DIRECTOR,
                 DocumentStatus::RECEIVED,
             ])->count(),
+            'cancelled'   => $documents->where('status', DocumentStatus::CANCELLED)->count(),
         ];
 
         return Inertia::render('Documents/Reports/DocumentsReport', [
             'documents'   => $documents,
             'summary'     => $summary,
             'filters'     => $filters,
-            'departments' => Department::select('id', 'name')->get(),
+            'statuses'    => Document::STATUS_LABELS,
+            'departments' => Department::orderBy('name')->get(['id', 'name']),
         ]);
     }
 }
