@@ -1,7 +1,7 @@
 <script setup>
 import AppLayout from '@/Layouts/AppLayout.vue'
-import { router } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { router, usePage } from '@inertiajs/vue3'
+import { computed, ref } from 'vue'
 import {
   HardDriveDownload,
   Database,
@@ -9,6 +9,8 @@ import {
   Download,
   Trash2,
   RefreshCw,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-vue-next'
 
 const props = defineProps({
@@ -21,6 +23,10 @@ const props = defineProps({
     default: null,
   },
 })
+
+const page = usePage()
+const flashSuccess = computed(() => page.props.flash?.success)
+const flashError = computed(() => page.props.flash?.error)
 
 const running = ref(false)
 
@@ -85,6 +91,23 @@ const deleteBackup = (fileName) => {
             {{ running ? 'กำลังสำรองข้อมูล...' : 'สำรองข้อมูลทั้งหมด' }}
           </button>
         </div>
+      </div>
+
+      <!-- แถบแจ้งเตือนสถานะการสำรองข้อมูล -->
+      <div
+        v-if="flashSuccess"
+        class="flex items-center gap-3 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium"
+      >
+        <CheckCircle2 class="w-5 h-5 text-emerald-600 shrink-0" />
+        <span>{{ flashSuccess }}</span>
+      </div>
+
+      <div
+        v-if="flashError"
+        class="flex items-start gap-3 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm"
+      >
+        <AlertCircle class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+        <span class="break-all">{{ flashError }}</span>
       </div>
 
       <!-- Backup Files Table -->

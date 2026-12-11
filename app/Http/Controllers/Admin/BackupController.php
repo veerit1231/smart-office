@@ -67,9 +67,18 @@ class BackupController extends Controller
                 $params['--only-db'] = true;
             }
             if (PHP_OS_FAMILY === 'Windows') {
-                $sysRoot = getenv('SystemRoot') ?: 'C:\\Windows';
-                putenv("SystemRoot={$sysRoot}");
-                putenv("WINDIR={$sysRoot}");
+                $sysRoot = getenv('SystemRoot') ?: ($_SERVER['SystemRoot'] ?? 'C:\\Windows');
+                $tempDir = getenv('TEMP') ?: ($_SERVER['TEMP'] ?? sys_get_temp_dir());
+                foreach ([
+                    'SystemRoot' => $sysRoot,
+                    'WINDIR'     => $sysRoot,
+                    'TEMP'       => $tempDir,
+                    'TMP'        => $tempDir,
+                ] as $key => $val) {
+                    putenv("{$key}={$val}");
+                    $_ENV[$key] = $val;
+                    $_SERVER[$key] = $val;
+                }
             }
             $exitCode = Artisan::call('backup:run', $params);
 
