@@ -2,31 +2,20 @@
 
 namespace App\Http\Middleware;
 
+use App\Constants\DocumentStatus;
+use App\Models\Document;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    /**
-     * The root template that is loaded on the first page visit.
-     *
-     * @var string
-     */
     protected $rootView = 'app';
 
-    /**
-     * Determine the current asset version.
-     */
     public function version(Request $request): string|null
     {
         return parent::version($request);
     }
 
-    /**
-     * Define the props that are shared by default.
-     *
-     * @return array<string, mixed>
-     */
     public function share(Request $request): array
     {
         return array_merge(parent::share($request), [
@@ -35,6 +24,28 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error'   => fn () => $request->session()->get('error'),
             ],
+            'pendingCount' => function () use ($request) {
+                $user = $request->user();
+                if (! $user) {
+                    return 0;
+                }
+
+                return match ($user->role) {
+                    'user' => Document::where('created_by', $user->id)
+                        ->whereIn('status', [DocumentStatus::DRAFT, DocumentStatus::REJECTED])
+                        ->count(),
+                    'clerk' => Document::whereIn('status', [
+                        DocumentStatus::RECEIVED,
+                        DocumentStatus::APPROVED,
+                    ])->count(),
+                    'director' => Document::where('status', DocumentStatus::WAITING_DIRECTOR)->count(),
+                    'admin' => Document::whereIn('status', [
+                        DocumentStatus::RECEIVED,
+                        DocumentStatus::WAITING_DIRECTOR,
+                    ])->count(),
+                    default => 0,
+                };
+            },
             'notifications' => fn () => $request->user()
                 ? $request->user()
                     ->notifications()

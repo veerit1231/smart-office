@@ -1,108 +1,172 @@
 <script setup>
-import { Link } from '@inertiajs/vue3'
-import { ref, computed } from 'vue'
+import { Link, router, usePage } from '@inertiajs/vue3'
+import { computed } from 'vue'
 import useAuth from '@/composables/useAuth'
-import { router } from '@inertiajs/vue3'
+import {
+  FileText,
+  FilePlus2,
+  Inbox,
+  Clock,
+  BarChart3,
+  Users,
+  Building2,
+  HardDriveDownload,
+  ShieldCheck,
+} from 'lucide-vue-next'
 
 const { user, isAdmin } = useAuth()
+const page = usePage()
 
-/**
- * Role helpers
- * admin เห็นทุกเมนู
- */
-const isUser = computed(() =>
-  user.value?.role === 'user' || isAdmin.value
-)
+const isUser = computed(() => user.value?.role === 'user' || isAdmin.value)
+const isClerk = computed(() => user.value?.role === 'clerk' || isAdmin.value)
+const pendingCount = computed(() => page.props.pendingCount ?? 0)
 
-const isClerk = computed(() =>
-  user.value?.role === 'clerk' || isAdmin.value
-)
+const currentUrl = computed(() => page.url)
 
-const isDirector = computed(() =>
-  user.value?.role === 'director' || isAdmin.value
-)
-
-const openReport = ref(false)
-
-/**
- * TODO: ต่อ backend จริงภายหลัง
- */
-const pendingCount = 0
+const isActive = (prefix) => currentUrl.value.startsWith(prefix)
 </script>
 
 <template>
-  <aside class="w-64 bg-gray-900 text-gray-200 min-h-screen p-4 text-sm">
-
-    <!-- ================================================= -->
-    <!-- Header -->
-    <!-- ================================================= -->
-
-    <div class="mb-6">
-      <button type="button" @click="router.visit(route('documents.index'))"
-        class="flex items-center gap-3 text-left hover:opacity-80 focus:outline-none">
-        <div class="font-bold text-lg text-white">
-          Smart Office
+  <aside class="w-64 bg-slate-900 text-slate-300 min-h-screen flex flex-col border-r border-slate-800 shrink-0">
+    <!-- Brand -->
+    <div class="h-16 px-5 flex items-center border-b border-slate-800">
+      <button
+        type="button"
+        @click="router.visit(route('documents.index'))"
+        class="flex items-center gap-3 text-left hover:opacity-90 focus:outline-none"
+      >
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+          <ShieldCheck class="w-5 h-5" />
         </div>
-        <div class="text-xs text-gray-400">
-          @StsTak
+        <div>
+          <div class="font-bold text-base text-white leading-tight">Smart Office</div>
+          <div class="text-[11px] text-slate-400">@StsTak</div>
         </div>
       </button>
     </div>
 
-    <!-- ================================================= -->
-    <!-- 📥 Incoming (Clerk / Admin) -->
-    <!-- ================================================= -->
-    <!-- <li v-if="isClerk">
-      <Link href="/documents/incoming/create" class="flex items-center gap-2 px-3 py-2 rounded hover:bg-gray-800">
-        📄 บันทึกเอกสารรับนอก
-      </Link>
-    </li> -->
+    <!-- Navigation -->
+    <nav class="flex-1 p-3 space-y-6 overflow-y-auto text-sm">
+      <!-- งานสารบรรณ -->
+      <div>
+        <div class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          งานสารบรรณ
+        </div>
+        <ul class="space-y-1">
+          <li>
+            <Link
+              :href="route('documents.index')"
+              class="flex items-center justify-between px-3 py-2.5 rounded-lg transition"
+              :class="isActive('/documents/index') || currentUrl === '/documents'
+                ? 'bg-indigo-600/20 text-indigo-300 font-medium'
+                : 'hover:bg-slate-800/80 hover:text-white'"
+            >
+              <span class="flex items-center gap-2.5">
+                <Clock class="w-4 h-4 shrink-0" />
+                <span>รายการเอกสาร</span>
+              </span>
+              <span
+                v-if="pendingCount > 0"
+                class="px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-500/20 text-amber-300"
+              >
+                {{ pendingCount }}
+              </span>
+            </Link>
+          </li>
 
-    <!-- ================================================= -->
-    <!-- 📄 Internal (User / Admin) -->
-    <!-- ================================================= -->
-    <li v-if="isUser">
-      <Link href="/documents/create" class="flex items-center gap-2 px-3 py-2 rounded hover:bg-gray-800">
-        📄 บันทึกเอกสารรับใน
-      </Link>
-    </li>
+          <li v-if="isUser">
+            <Link
+              :href="route('documents.create')"
+              class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
+              :class="isActive('/documents/create')
+                ? 'bg-indigo-600/20 text-indigo-300 font-medium'
+                : 'hover:bg-slate-800/80 hover:text-white'"
+            >
+              <FilePlus2 class="w-4 h-4 shrink-0" />
+              <span>สร้างเอกสารภายใน</span>
+            </Link>
+          </li>
 
-    <!-- ================================================= -->
-    <!-- 📌 Pending -->
-    <!-- ================================================= -->
-    <li>
-      <Link href="/documents/index" class="flex items-center justify-between px-3 py-2 rounded hover:bg-gray-800">
-        <span>⏳ รอดำเนินการ</span>
-        <span class="text-red-400">
-          ({{ pendingCount }})
-        </span>
-      </Link>
-    </li>
+          <li v-if="isClerk">
+            <Link
+              :href="route('documents.incoming.index')"
+              class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
+              :class="isActive('/documents/incoming')
+                ? 'bg-indigo-600/20 text-indigo-300 font-medium'
+                : 'hover:bg-slate-800/80 hover:text-white'"
+            >
+              <Inbox class="w-4 h-4 shrink-0" />
+              <span>เอกสารรับภายนอก</span>
+            </Link>
+          </li>
 
-    <!-- ================================================= -->
-    <!-- 👥 Personnel (Admin ONLY) -->
-    <!-- ================================================= -->
-    <li v-if="isAdmin">
-      <Link href="/admin/users" class="flex items-center gap-2 px-3 py-2 rounded hover:bg-gray-800">
-        👥 บุคลากร
-      </Link>
-    </li>
+          <li>
+            <Link
+              :href="route('reports.documents')"
+              class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
+              :class="isActive('/reports/documents')
+                ? 'bg-indigo-600/20 text-indigo-300 font-medium'
+                : 'hover:bg-slate-800/80 hover:text-white'"
+            >
+              <BarChart3 class="w-4 h-4 shrink-0" />
+              <span>รายงานเอกสาร</span>
+            </Link>
+          </li>
+        </ul>
+      </div>
 
-    <!-- ================================================= -->
-    <!-- 🏢 Departments (Admin ONLY) -->
-    <!-- ================================================= -->
-    <li v-if="isAdmin">
-  <Link href="/departments" class="flex items-center gap-2 px-3 py-2 rounded hover:bg-gray-800">
-    🏢 หน่วยงาน
-  </Link>
-  <li v-if="user.role === 'admin'">
-  <Link
-    :href="route('admin.backup.index')"
-    class="sidebar-link"
-  >
-    🗄️ Backup System
-  </Link>
-</li>
-</li>
+      <!-- ผู้ดูแลระบบ -->
+      <div v-if="isAdmin">
+        <div class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          ผู้ดูแลระบบ
+        </div>
+        <ul class="space-y-1">
+          <li>
+            <Link
+              :href="route('admin.users.index')"
+              class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
+              :class="isActive('/admin/users')
+                ? 'bg-indigo-600/20 text-indigo-300 font-medium'
+                : 'hover:bg-slate-800/80 hover:text-white'"
+            >
+              <Users class="w-4 h-4 shrink-0" />
+              <span>บุคลากร</span>
+            </Link>
+          </li>
+
+          <li>
+            <Link
+              :href="route('departments.index')"
+              class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
+              :class="isActive('/departments')
+                ? 'bg-indigo-600/20 text-indigo-300 font-medium'
+                : 'hover:bg-slate-800/80 hover:text-white'"
+            >
+              <Building2 class="w-4 h-4 shrink-0" />
+              <span>หน่วยงาน</span>
+            </Link>
+          </li>
+
+          <li>
+            <Link
+              :href="route('admin.backup.index')"
+              class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
+              :class="isActive('/admin/backup')
+                ? 'bg-indigo-600/20 text-indigo-300 font-medium'
+                : 'hover:bg-slate-800/80 hover:text-white'"
+            >
+              <HardDriveDownload class="w-4 h-4 shrink-0" />
+              <span>Backup System</span>
+            </Link>
+          </li>
+        </ul>
+      </div>
+    </nav>
+
+    <!-- Footer -->
+    <div class="p-4 border-t border-slate-800 text-xs text-slate-500 flex items-center gap-2">
+      <FileText class="w-3.5 h-3.5" />
+      <span>ระบบสารบรรณอิเล็กทรอนิกส์</span>
+    </div>
   </aside>
 </template>

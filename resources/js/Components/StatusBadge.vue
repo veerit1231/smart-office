@@ -8,48 +8,56 @@ const props = defineProps({
 const statusConfig = {
   draft: {
     label: 'ร่าง',
-    class: 'bg-gray-100 text-gray-700',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    dotClass: 'bg-slate-400',
   },
   received: {
-    label: 'รับแล้ว',
-    class: 'bg-blue-100 text-blue-700',
+    label: 'รับเรื่องแล้ว',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    dotClass: 'bg-sky-500',
   },
   waiting_director: {
     label: 'รอผู้บริหาร',
-    class: 'bg-yellow-100 text-yellow-800',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    dotClass: 'bg-amber-500',
   },
   approved: {
     label: 'อนุมัติ',
-    class: 'bg-green-100 text-green-700',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    dotClass: 'bg-emerald-500',
   },
   rejected: {
     label: 'ตีกลับ',
-    class: 'bg-orange-100 text-orange-700',
+    badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+    dotClass: 'bg-orange-500',
   },
-
-  // ⭐ ตัวเอก
+  distributed: {
+    label: 'แจกจ่ายแล้ว',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    dotClass: 'bg-indigo-500',
+  },
   cancelled: {
     label: 'ยกเลิก',
-    class: 'bg-red-100 text-red-700 border border-red-300',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    dotClass: 'bg-rose-500',
   },
 }
 
 const badge = computed(() => {
   return statusConfig[props.status] ?? {
     label: props.status,
-    class: 'bg-gray-100 text-gray-700',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    dotClass: 'bg-slate-400',
   }
 })
 </script>
 
-
 <template>
   <span
-    class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold"
-    :class="badge.class"
+    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border"
+    :class="badge.badgeClass"
   >
-    <span v-if="props.status === 'cancelled'">❌</span>
+    <span class="w-1.5 h-1.5 rounded-full" :class="badge.dotClass" />
     {{ badge.label }}
   </span>
 </template>
-

@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 
+const emit = defineEmits(['close'])
+
 const props = defineProps({
   document: Object,
   users: Array,
@@ -12,6 +14,8 @@ const remark = ref('')
 const loading = ref(false)
 
 const submit = () => {
+  if (loading.value) return
+
   if (selectedUsers.value.length === 0) {
     alert('กรุณาเลือกผู้รับอย่างน้อย 1 คน')
     return
@@ -26,6 +30,8 @@ const submit = () => {
       remark: remark.value,
     },
     {
+      preserveScroll: true,
+      onSuccess: () => emit('close'),
       onFinish: () => (loading.value = false),
     }
   )
@@ -33,49 +39,51 @@ const submit = () => {
 </script>
 
 <template>
-  <div class="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-    <div class="bg-white rounded-lg w-full max-w-lg p-6 space-y-4">
-
-      <h3 class="text-lg font-semibold">
+  <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg p-6 space-y-4">
+      <h3 class="text-lg font-bold text-slate-900">
         แจกจ่ายเอกสาร: {{ document.title }}
       </h3>
 
-      <!-- user list -->
-      <div class="max-h-60 overflow-y-auto border rounded p-2 space-y-1">
+      <div class="max-h-60 overflow-y-auto border border-slate-200 rounded-xl p-3 space-y-2">
         <label
           v-for="u in users"
           :key="u.id"
-          class="flex items-center gap-2 text-sm"
+          class="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer hover:bg-slate-50 p-1 rounded"
         >
           <input
             type="checkbox"
             :value="u.id"
             v-model="selectedUsers"
+            class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
           />
-          {{ u.name }}
+          <span>{{ u.name }}</span>
         </label>
       </div>
 
       <textarea
         v-model="remark"
         placeholder="หมายเหตุ (ถ้ามี)"
-        class="w-full border rounded p-2"
+        class="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
       />
 
-      <div class="flex justify-end gap-2">
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
         <button
-          class="px-4 py-2 border rounded"
-          @click="$emit('close')"
+          type="button"
+          class="px-4 py-2 text-sm border border-slate-200 rounded-lg hover:bg-slate-50"
+          :disabled="loading"
+          @click="emit('close')"
         >
           ยกเลิก
         </button>
 
         <button
-          class="px-4 py-2 bg-indigo-600 text-white rounded"
+          type="button"
+          class="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50"
           :disabled="loading"
           @click="submit"
         >
-          ยืนยันแจกจ่าย
+          {{ loading ? 'กำลังแจกจ่าย...' : 'ยืนยันแจกจ่าย' }}
         </button>
       </div>
     </div>

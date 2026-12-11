@@ -1,49 +1,41 @@
 <script setup>
-/* =======================
-   Imports
-======================= */
-import { router, usePage, useForm } from '@inertiajs/vue3'
+import { router, usePage, useForm, Link } from '@inertiajs/vue3'
 import { ref, computed, watch } from 'vue'
 import AppLayout from '@/Layouts/AppLayout.vue'
 import StatusBadge from '@/Components/StatusBadge.vue'
 import DistributeModal from '@/Components/DistributeModal.vue'
 import debounce from 'lodash/debounce'
-import { Link } from '@inertiajs/vue3'
-import { reactive } from 'vue'
-
 import dayjs from 'dayjs'
 import 'dayjs/locale/th'
+import {
+  FileText,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  Search,
+  Plus,
+  ExternalLink,
+  RotateCcw,
+} from 'lucide-vue-next'
 
 dayjs.locale('th')
 
-
 defineOptions({ layout: AppLayout })
 
-/* =======================
-   Props
-======================= */
 const props = defineProps({
   documents: Object,
   summary: Object,
   users: Array,
   departments: Array,
-  statuses: Object,   // 👈 แก้ตรงนี้
-
-  // ✅ ADD
+  statuses: Object,
   filters: {
     type: Object,
     default: () => ({}),
   },
 })
 
-
-/* =======================
-   Reactive Departments
-======================= */
-// ❗ clone จาก props เพื่อให้ reactive
 const departmentOptions = ref([...props.departments])
 
-// sync เมื่อ Inertia reload เฉพาะ departments
 watch(
   () => props.departments,
   (newVal) => {
@@ -51,9 +43,6 @@ watch(
   }
 )
 
-/* =======================
-   Auth / Role
-======================= */
 const page = usePage()
 const role = computed(() => page.props.auth.user.role)
 
@@ -64,7 +53,6 @@ const filterForm = ref({
   mine: props.filters.mine || false,
 })
 
-// auto reload เมื่อ filter เปลี่ยน
 watch(
   filterForm,
   debounce(() => {
@@ -80,11 +68,12 @@ watch(
   { deep: true }
 )
 
-/* =======================
-   Navigation
-======================= */
-const openDoc = (id) => {
-  if (id) router.visit(route('documents.show', id))
+const filterByStatus = (statusKey) => {
+  filterForm.value.status = filterForm.value.status === statusKey ? '' : statusKey
+}
+
+const resetFilters = () => {
+  filterForm.value = { search: '', status: '', department: '', mine: false }
 }
 
 /* =======================
@@ -129,11 +118,7 @@ const submitDepartment = () => {
     onSuccess: () => {
       showDepartmentModal.value = false
       departmentForm.reset()
-
-      // ⭐ reload เฉพาะ departments
-      router.reload({
-        only: ['departments'],
-      })
+      router.reload({ only: ['departments'] })
     },
   })
 }
@@ -144,40 +129,120 @@ const submitDepartment = () => {
 const selectedDocument = ref(null)
 const showDistributeModal = ref(false)
 
-const openDistribute = (doc) => {
-  selectedDocument.value = doc
-  showDistributeModal.value = true
-}
-
 const closeDistribute = () => {
   selectedDocument.value = null
   showDistributeModal.value = false
 }
-
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="max-w-7xl mx-auto space-y-6">
+    <!-- Header -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900">รายการเอกสาร</h1>
+        <p class="text-sm text-slate-500 mt-0.5">ติดตามสถานะ ค้นหา และดำเนินการเอกสารในระบบ</p>
+      </div>
 
-    <!-- ➕ รับเอกสารภายนอก -->
-    <div class="flex justify-end">
-      <button v-if="role === 'clerk'" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
-        @click="showIncomingModal = true">
-        ➕ รับเอกสารภายนอก
+      <div class="flex items-center gap-2.5">
+        <Link
+          v-if="role === 'user' || role === 'admin'"
+          :href="route('documents.create')"
+          class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-xl hover:bg-indigo-700 shadow-sm transition"
+        >
+          <Plus class="w-4 h-4" />
+          สร้างเอกสารใหม่
+        </Link>
+
+        <button
+          v-if="role === 'clerk'"
+          @click="showIncomingModal = true"
+          class="inline-flex items-center gap-2 px-4 py-2.5 bg-sky-600 text-white text-sm font-medium rounded-xl hover:bg-sky-700 shadow-sm transition"
+        >
+          <Plus class="w-4 h-4" />
+          รับเอกสารภายนอก
+        </button>
+      </div>
+    </div>
+
+    <!-- Summary Cards (คลิกเพื่อกรองสถานะได้) -->
+    <div v-if="summary" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <button
+        type="button"
+        @click="filterByStatus('')"
+        class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-sm text-left hover:border-indigo-300 transition flex items-center gap-4"
+      >
+        <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <FileText class="w-5 h-5" />
+        </div>
+        <div>
+          <div class="text-xs text-slate-500">เอกสารทั้งหมด</div>
+          <div class="text-2xl font-bold text-slate-900">{{ summary.my_documents ?? 0 }}</div>
+        </div>
+      </button>
+
+      <div class="bg-white rounded-xl border border-slate-200/80 p-4 shadow-sm flex items-center gap-4">
+        <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+          <Clock class="w-5 h-5" />
+        </div>
+        <div>
+          <div class="text-xs text-slate-500">รอดำเนินการ</div>
+          <div class="text-2xl font-bold text-slate-900">{{ summary.pending ?? 0 }}</div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        @click="filterByStatus('approved')"
+        class="bg-white rounded-xl border p-4 shadow-sm text-left transition flex items-center gap-4"
+        :class="filterForm.status === 'approved' ? 'border-emerald-400 ring-2 ring-emerald-100' : 'border-slate-200/80 hover:border-emerald-300'"
+      >
+        <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+          <CheckCircle2 class="w-5 h-5" />
+        </div>
+        <div>
+          <div class="text-xs text-slate-500">อนุมัติแล้ว</div>
+          <div class="text-2xl font-bold text-slate-900">{{ summary.approved ?? 0 }}</div>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        @click="filterByStatus('rejected')"
+        class="bg-white rounded-xl border p-4 shadow-sm text-left transition flex items-center gap-4"
+        :class="filterForm.status === 'rejected' ? 'border-orange-400 ring-2 ring-orange-100' : 'border-slate-200/80 hover:border-orange-300'"
+      >
+        <div class="w-11 h-11 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+          <XCircle class="w-5 h-5" />
+        </div>
+        <div>
+          <div class="text-xs text-slate-500">ถูกตีกลับ</div>
+          <div class="text-2xl font-bold text-slate-900">{{ summary.rejected ?? 0 }}</div>
+        </div>
       </button>
     </div>
-    <!-- 🎛 Filter Card -->
-    <div class="bg-white rounded-xl shadow-sm border p-5">
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
 
+    <!-- Filter Card -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200/80 p-5">
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
         <div>
-          <label class="text-xs text-gray-500 mb-1 block">ค้นหา</label>
-          <input v-model="filterForm.search" placeholder="เลขเอกสาร / เรื่อง" class="input" />
+          <label class="text-xs font-medium text-slate-500 mb-1.5 block">ค้นหา</label>
+          <div class="relative">
+            <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              v-model="filterForm.search"
+              placeholder="เลขเอกสาร / เรื่อง"
+              class="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
         </div>
 
         <div>
-          <label class="text-xs text-gray-500 mb-1 block">สถานะ</label>
-          <select v-model="filterForm.status" class="input">
+          <label class="text-xs font-medium text-slate-500 mb-1.5 block">สถานะ</label>
+          <select
+            v-model="filterForm.status"
+            class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+          >
             <option value="">ทุกสถานะ</option>
             <option v-for="(label, key) in statuses" :key="key" :value="key">
               {{ label }}
@@ -186,8 +251,11 @@ const closeDistribute = () => {
         </div>
 
         <div>
-          <label class="text-xs text-gray-500 mb-1 block">หน่วยงาน</label>
-          <select v-model="filterForm.department" class="input">
+          <label class="text-xs font-medium text-slate-500 mb-1.5 block">หน่วยงาน</label>
+          <select
+            v-model="filterForm.department"
+            class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+          >
             <option value="">ทุกหน่วยงาน</option>
             <option v-for="d in departments" :key="d.id" :value="d.id">
               {{ d.name }}
@@ -195,127 +263,165 @@ const closeDistribute = () => {
           </select>
         </div>
 
-        <div class="flex justify-end">
-          <button v-if="filterForm.search || filterForm.status || filterForm.department"
-            class="text-sm text-gray-500 hover:text-red-600"
-            @click="filterForm = { search: '', status: '', department: '', mine: false }">
+        <div class="flex items-center justify-between md:justify-end gap-3">
+          <label v-if="role === 'user'" class="inline-flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+            <input
+              type="checkbox"
+              v-model="filterForm.mine"
+              class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span>เฉพาะของฉัน</span>
+          </label>
+
+          <button
+            v-if="filterForm.search || filterForm.status || filterForm.department || filterForm.mine"
+            @click="resetFilters"
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-rose-600 px-2.5 py-2 rounded-lg hover:bg-rose-50 transition"
+          >
+            <RotateCcw class="w-3.5 h-3.5" />
             ล้างตัวกรอง
           </button>
         </div>
-
-      </div>
-    </div>
-    <!-- 📄 Table -->
-    <table class="min-w-full text-sm">
-      <thead class="bg-gray-50 border-b">
-        <tr class="text-gray-600">
-          <th class="px-4 py-3 text-left w-28">เลขที่</th>
-          <th class="px-4 py-3 text-left">เรื่อง</th>
-          <th class="px-4 py-3 text-left w-48">หน่วยงาน</th>
-          <th class="px-4 py-3 text-left w-48">ผู้สร้าง</th>
-          <th class="px-3 py-2 text-left w-48">ประเภท</th>
-          <th class="px-3 py-2 text-left w-40">วันที่สร้าง</th>
-          <th class="px-4 py-3 text-left w-40">สถานะ</th>
-          <th class="px-4 py-3 text-right w-32">การดำเนินการ</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        <tr v-for="doc in documents.data" :key="doc.id" class="border-b last:border-0 hover:bg-gray-50 transition">
-          <td class="px-4 py-3 font-mono text-indigo-700">
-            <span v-if="doc.doc_no">
-              {{ String(doc.doc_no).padStart(3, '0') }}
-            </span>
-            <span v-else class="text-gray-400 italic">รอออกเลข</span>
-          </td>
-
-          <td class="px-4 py-3">
-            <div class="font-medium text-gray-800 max-w-xl line-clamp-2" :title="doc.title">
-              {{ doc.title }}
-            </div>
-          </td>
-
-          <td class="px-4 py-3 text-gray-600">
-            {{ doc.department?.name || '-' }}
-          </td>
-          <td class="px-4 py-3">
-  <Link
-    v-if="doc.creator"
-    :href="route('documents.index', { creator: doc.creator.id })"
-    class="text-blue-600 hover:underline"
-  >
-    {{ doc.creator.name }}
-  </Link>
-
-  <span v-else class="text-gray-400">
-    -
-  </span>
-</td>
-          <td class="px-3 py-2">
-            <span class="px-2 py-1 text-xs rounded-full" :class="doc.type === 'incoming'
-              ? 'bg-purple-100 text-purple-700'
-              : 'bg-blue-100 text-blue-700'">
-              {{ doc.type === 'incoming' ? 'รับนอก' : 'รับใน' }}
-            </span>
-          </td>
-          <td class="px-3 py-2 text-sm text-gray-600">
-            {{ doc.document_date
-              ? dayjs(doc.document_date).format('DD/MM/YYYY')
-            : '-' }}
-          </td>
-          <td class="px-4 py-3">
-            <StatusBadge :status="doc.status" />
-          </td>
-
-          <td class="px-4 py-3 text-right">
-  <Link
-    :href="route('documents.show', doc.id)"
-    class="inline-flex items-center gap-1 px-3 py-1.5
-           rounded-md text-sm font-medium
-           bg-indigo-600 text-white
-           hover:bg-indigo-700
-           focus:outline-none focus:ring-2 focus:ring-indigo-400
-           transition"
-  >
-    🔍 เปิด
-  </Link>
-</td>
-
-
-        </tr>
-      </tbody>
-    </table>
-    <!-- 🔢 Pagination (ใส่ตรงนี้) -->
-    <div v-if="documents.links" class="flex justify-between items-center mt-4 text-sm text-gray-500">
-      <div>
-        แสดง {{ documents.from }}–{{ documents.to }}
-        จาก {{ documents.total }} รายการ
-      </div>
-
-      <div class="flex gap-1">
-        <button v-for="link in documents.links" :key="link.label" v-html="link.label" :disabled="!link.url"
-          class="px-3 py-1 rounded border text-sm" :class="{
-            'bg-indigo-600 text-white': link.active,
-            'text-gray-400': !link.url
-          }" @click="link.url && router.visit(link.url, { preserveState: true })" />
       </div>
     </div>
 
+    <!-- Table Card -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200/80 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead class="bg-slate-50 border-b border-slate-200">
+            <tr class="text-slate-600 text-xs uppercase tracking-wider">
+              <th class="px-4 py-3.5 text-left w-28">เลขที่</th>
+              <th class="px-4 py-3.5 text-left">เรื่อง</th>
+              <th class="px-4 py-3.5 text-left w-44">หน่วยงาน</th>
+              <th class="px-4 py-3.5 text-left w-40">ผู้สร้าง</th>
+              <th class="px-4 py-3.5 text-left w-28">ประเภท</th>
+              <th class="px-4 py-3.5 text-left w-32">วันที่เอกสาร</th>
+              <th class="px-4 py-3.5 text-left w-36">สถานะ</th>
+              <th class="px-4 py-3.5 text-right w-28">จัดการ</th>
+            </tr>
+          </thead>
 
-    <!-- 📥 Incoming Modal -->
-    <div v-if="showIncomingModal" class="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-      <div class="bg-white w-full max-w-xl rounded p-6 space-y-4">
-        <h2 class="text-lg font-bold">📥 รับเอกสารภายนอก</h2>
+          <tbody class="divide-y divide-slate-100">
+            <tr
+              v-for="doc in documents.data"
+              :key="doc.id"
+              class="hover:bg-slate-50/80 transition"
+            >
+              <td class="px-4 py-3.5 font-mono text-xs font-semibold text-indigo-700">
+                <span v-if="doc.doc_no">{{ String(doc.doc_no).padStart(3, '0') }}</span>
+                <span v-else class="text-slate-400 font-sans font-normal italic">รอออกเลข</span>
+              </td>
 
-        <input type="file" @change="e => incomingForm.file = e.target.files[0]" />
+              <td class="px-4 py-3.5">
+                <div class="flex items-center gap-2">
+                  <span class="font-medium text-slate-800 line-clamp-2" :title="doc.title">
+                    {{ doc.title }}
+                  </span>
+                  <span
+                    v-if="doc.meta?.urgent"
+                    class="px-2 py-0.5 text-[11px] font-semibold bg-rose-100 text-rose-700 rounded-full shrink-0"
+                  >
+                    ด่วน
+                  </span>
+                </div>
+              </td>
+
+              <td class="px-4 py-3.5 text-slate-600">
+                {{ doc.department?.name || '-' }}
+              </td>
+
+              <td class="px-4 py-3.5">
+                <Link
+                  v-if="doc.creator"
+                  :href="route('documents.index', { creator: doc.creator.id })"
+                  class="text-indigo-600 hover:underline font-medium"
+                >
+                  {{ doc.creator.name }}
+                </Link>
+                <span v-else class="text-slate-400">-</span>
+              </td>
+
+              <td class="px-4 py-3.5">
+                <span
+                  class="px-2.5 py-0.5 text-xs font-medium rounded-full"
+                  :class="doc.type === 'incoming'
+                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                    : 'bg-sky-50 text-sky-700 border border-sky-200'"
+                >
+                  {{ doc.type === 'incoming' ? 'รับนอก' : 'ภายใน' }}
+                </span>
+              </td>
+
+              <td class="px-4 py-3.5 text-slate-600 text-xs">
+                {{ doc.document_date ? dayjs(doc.document_date).format('DD/MM/YYYY') : '-' }}
+              </td>
+
+              <td class="px-4 py-3.5">
+                <StatusBadge :status="doc.status" />
+              </td>
+
+              <td class="px-4 py-3.5 text-right">
+                <Link
+                  :href="route('documents.show', doc.id)"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white transition"
+                >
+                  <ExternalLink class="w-3.5 h-3.5" />
+                  เปิดดู
+                </Link>
+              </td>
+            </tr>
+
+            <tr v-if="!documents.data || documents.data.length === 0">
+              <td colspan="8" class="px-4 py-10 text-center text-slate-400">
+                ไม่พบรายการเอกสารที่ตรงกับเงื่อนไข
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination -->
+      <div
+        v-if="documents.links"
+        class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-3 text-xs text-slate-500"
+      >
+        <div>
+          แสดง {{ documents.from ?? 0 }}–{{ documents.to ?? 0 }} จาก {{ documents.total ?? 0 }} รายการ
+        </div>
+
+        <div class="flex gap-1 flex-wrap">
+          <button
+            v-for="link in documents.links"
+            :key="link.label"
+            v-html="link.label"
+            :disabled="!link.url"
+            class="px-3 py-1.5 rounded-lg border text-xs font-medium transition"
+            :class="{
+              'bg-indigo-600 text-white border-indigo-600': link.active,
+              'bg-white text-slate-600 border-slate-200 hover:bg-slate-100': !link.active && link.url,
+              'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed': !link.url,
+            }"
+            @click="link.url && router.visit(link.url, { preserveState: true })"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- Incoming Modal -->
+    <div v-if="showIncomingModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+      <div class="bg-white w-full max-w-xl rounded-2xl shadow-xl border border-slate-200 p-6 space-y-4">
+        <h2 class="text-lg font-bold text-slate-900">รับเอกสารภายนอก</h2>
+
+        <input type="file" accept="application/pdf" @change="e => incomingForm.file = e.target.files[0]" class="w-full text-sm border border-slate-200 rounded-lg p-2" />
 
         <input v-model="incomingForm.title" placeholder="เรื่อง" class="input" />
 
         <div class="space-y-1">
           <div class="flex justify-between items-center">
-            <label class="text-sm font-medium">หน่วยงานต้นทาง</label>
-            <button type="button" class="text-xs text-blue-600 hover:underline" @click="showDepartmentModal = true">
-              ➕ เพิ่มหน่วยงาน
+            <label class="text-sm font-medium text-slate-700">หน่วยงานต้นทาง</label>
+            <button type="button" class="text-xs text-indigo-600 hover:underline" @click="showDepartmentModal = true">
+              + เพิ่มหน่วยงาน
             </button>
           </div>
 
@@ -326,15 +432,16 @@ const closeDistribute = () => {
             </option>
           </select>
         </div>
-        <div class="flex items-center gap-2">
-          <input type="checkbox" v-model="filterForm.mine"
-            class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
-          <span class="text-sm text-gray-700">เอกสารของฉัน</span>
-        </div>
 
-        <div class="grid grid-cols-2 gap-2">
-          <input type="date" v-model="incomingForm.doc_date" class="input" />
-          <input type="date" v-model="incomingForm.received_date" class="input" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-slate-500">ลงวันที่หนังสือ</label>
+            <input type="date" v-model="incomingForm.doc_date" class="input mt-1" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-500">วันที่รับหนังสือ</label>
+            <input type="date" v-model="incomingForm.received_date" class="input mt-1" />
+          </div>
         </div>
 
         <select v-model="incomingForm.purpose" class="input">
@@ -345,56 +452,46 @@ const closeDistribute = () => {
 
         <input v-model="incomingForm.notify_to" placeholder="แจ้งถึง (ถ้ามี)" class="input" />
 
-        <div class="flex gap-4">
-          <label><input type="checkbox" v-model="incomingForm.urgent" /> ด่วน</label>
-          <label><input type="checkbox" v-model="incomingForm.use_esign" /> ใช้ e-Sign</label>
+        <div class="flex gap-5 text-sm">
+          <label class="inline-flex items-center gap-2"><input type="checkbox" v-model="incomingForm.urgent" class="rounded text-rose-600" /> ด่วน</label>
+          <label class="inline-flex items-center gap-2"><input type="checkbox" v-model="incomingForm.use_esign" class="rounded text-indigo-600" /> ใช้ e-Sign</label>
         </div>
 
-        <div class="flex justify-end gap-2">
-          <button @click="showIncomingModal = false">ยกเลิก</button>
-          <button class="px-4 py-2 bg-green-600 text-white rounded" :disabled="incomingForm.processing"
-            @click="submitIncoming">
+        <div v-if="Object.keys(incomingForm.errors).length" class="text-rose-600 text-xs space-y-1">
+          <div v-for="(err, key) in incomingForm.errors" :key="key">{{ err }}</div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t">
+          <button @click="showIncomingModal = false" class="px-4 py-2 text-sm border rounded-lg hover:bg-slate-50">ยกเลิก</button>
+          <button class="px-4 py-2 text-sm bg-emerald-600 text-white rounded-lg hover:bg-emerald-700" :disabled="incomingForm.processing" @click="submitIncoming">
             บันทึก
           </button>
-        </div>
-
-        <div v-if="incomingForm.errors" class="text-red-500 text-sm">
-          <div v-for="(err, key) in incomingForm.errors" :key="key">
-            {{ err }}
-          </div>
         </div>
       </div>
     </div>
 
-    <!-- 🏢 Department Modal -->
-    <div v-if="showDepartmentModal" class="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-      <div class="bg-white w-full max-w-sm rounded p-6 space-y-4">
-        <h2 class="text-lg font-bold">➕ เพิ่มหน่วยงานต้นทาง</h2>
-
+    <!-- Department Modal -->
+    <div v-if="showDepartmentModal" class="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
+      <div class="bg-white w-full max-w-sm rounded-2xl shadow-xl p-6 space-y-4">
+        <h2 class="text-lg font-bold text-slate-900">เพิ่มหน่วยงานต้นทาง</h2>
         <input v-model="departmentForm.name" placeholder="ชื่อหน่วยงาน" class="input" />
-
+        <div v-if="departmentForm.errors.name" class="text-rose-600 text-xs">{{ departmentForm.errors.name }}</div>
         <div class="flex justify-end gap-2">
-          <button @click="showDepartmentModal = false">ยกเลิก</button>
-          <button class="px-4 py-2 bg-blue-600 text-white rounded" :disabled="departmentForm.processing"
-            @click="submitDepartment">
+          <button @click="showDepartmentModal = false" class="px-4 py-2 text-sm border rounded-lg">ยกเลิก</button>
+          <button class="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg" :disabled="departmentForm.processing" @click="submitDepartment">
             บันทึก
           </button>
-        </div>
-
-        <div v-if="departmentForm.errors.name" class="text-red-500 text-sm">
-          {{ departmentForm.errors.name }}
         </div>
       </div>
     </div>
 
-    <!-- 📦 Distribute Modal -->
-    <DistributeModal v-if="showDistributeModal && selectedDocument" :document="selectedDocument" :users="users"
-      @close="closeDistribute" />
+    <!-- Distribute Modal -->
+    <DistributeModal v-if="showDistributeModal && selectedDocument" :document="selectedDocument" :users="users" @close="closeDistribute" />
   </div>
 </template>
 
 <style scoped>
 .input {
-  @apply w-full border rounded px-3 py-2;
+  @apply w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500;
 }
 </style>

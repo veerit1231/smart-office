@@ -5,6 +5,20 @@ import StatusBadge from '@/Components/StatusBadge.vue'
 import WorkflowActions from '@/Components/WorkflowActions.vue'
 import DistributeModal from '@/Components/DistributeModal.vue'
 import AppLayout from '@/Layouts/AppLayout.vue'
+import {
+  FileText,
+  Paperclip,
+  ExternalLink,
+  Pencil,
+  Send,
+  Users,
+  History,
+  Check,
+  AlertTriangle,
+  XCircle,
+  ArrowLeft,
+  Upload,
+} from 'lucide-vue-next'
 
 const props = defineProps({
   document: Object,
@@ -25,9 +39,6 @@ const attachmentForm = useForm({
   file: null,
 })
 
-/* =======================
-   permission
-======================= */
 const canSubmitOrResubmit = computed(() => {
   if (!['draft', 'rejected'].includes(props.document.status)) return false
   if (user.role === 'admin') return true
@@ -35,16 +46,32 @@ const canSubmitOrResubmit = computed(() => {
 })
 
 /* =======================
-   actions
+   5-Step Workflow Stepper
+======================= */
+const steps = [
+  { key: 'draft', label: 'ร่างเอกสาร' },
+  { key: 'received', label: 'ธุรการรับเรื่อง' },
+  { key: 'waiting_director', label: 'รอ ผอ. พิจารณา' },
+  { key: 'approved', label: 'อนุมัติแล้ว' },
+  { key: 'distributed', label: 'แจกจ่ายแล้ว' },
+]
+
+const currentStepIndex = computed(() => {
+  const idx = steps.findIndex((s) => s.key === props.document.status)
+  if (idx !== -1) return idx
+  if (props.document.status === 'rejected') return 1
+  return 0
+})
+
+/* =======================
+   Actions
 ======================= */
 const submitDraft = () => {
   const msg = props.document.status === 'rejected'
     ? 'ต้องการส่งเอกสารที่แก้ไขแล้วกลับเข้าสู่ระบบหรือไม่?'
     : 'เมื่อส่งเอกสารแล้วจะไม่สามารถแก้ไขได้ ต้องการส่งหรือไม่?'
 
-  if (!confirm(msg)) {
-    return
-  }
+  if (!confirm(msg)) return
 
   router.post(route('documents.submit-user', props.document.id), {}, {
     preserveScroll: true,
@@ -76,64 +103,152 @@ const actionLabelMap = {
 
 <template>
   <AppLayout title="รายละเอียดเอกสาร">
-    <div class="p-6 max-w-5xl mx-auto space-y-6">
+    <div class="max-w-5xl mx-auto space-y-6">
+      <!-- Back link -->
+      <div>
+        <Link
+          :href="route('documents.index')"
+          class="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 transition"
+        >
+          <ArrowLeft class="w-4 h-4" />
+          กลับหน้ารายการเอกสาร
+        </Link>
+      </div>
 
-      <!-- ========================= -->
-      <!-- Header -->
-      <!-- ========================= -->
-      <div class="bg-white rounded shadow p-4 space-y-2">
-        <div class="flex items-start justify-between gap-4">
-          <div>
-            <h1 class="text-xl font-bold flex items-center gap-3">
-              📄 {{ document.title }}
+      <!-- Header Card -->
+      <div class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-6 space-y-5">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-3 flex-wrap">
+              <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <FileText class="w-5 h-5" />
+              </div>
+              <h1 class="text-xl font-bold text-slate-900">
+                {{ document.title }}
+              </h1>
               <StatusBadge :status="document.status" />
-            </h1>
+            </div>
 
-            <div class="text-sm text-gray-600 mt-1">
-              เลขเอกสาร: {{ document.doc_no ?? '-' }}
-              <span v-if="document.department">
-                · หน่วยงาน: {{ document.department.name }}
+            <div class="text-sm text-slate-500 pl-12">
+              เลขเอกสาร: <span class="font-mono font-semibold text-slate-700">{{ document.doc_no ?? 'รอออกเลข' }}</span>
+              <span v-if="document.department"> · หน่วยงาน: {{ document.department.name }}</span>
+              <span v-if="document.creator"> · ผู้สร้าง: {{ document.creator.name }}</span>
+            </div>
+          </div>
+
+          <div class="text-right text-xs text-slate-500 space-y-1">
+            <div>
+              ประเภท:
+              <span class="font-medium text-slate-700">
+                {{ document.type === 'incoming' ? 'รับภายนอก' : 'ภายใน' }}
+              </span>
+            </div>
+            <div>
+              สร้างเมื่อ: {{ new Date(document.created_at).toLocaleDateString('th-TH') }}
+            </div>
+          </div>
+        </div>
+
+        <!-- 5-Step Progress Stepper -->
+        <div
+          v-if="!['cancelled', 'rejected'].includes(document.status)"
+          class="pt-4 border-t border-slate-100"
+        >
+          <div class="grid grid-cols-5 gap-2">
+            <div
+              v-for="(step, idx) in steps"
+              :key="step.key"
+              class="flex flex-col items-center text-center relative"
+            >
+              <div
+                class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold border transition"
+                :class="
+                  idx < currentStepIndex
+                    ? 'bg-emerald-500 border-emerald-500 text-white'
+                    : idx === currentStepIndex
+                    ? 'bg-indigo-600 border-indigo-600 text-white ring-4 ring-indigo-100'
+                    : 'bg-slate-100 border-slate-200 text-slate-400'
+                "
+              >
+                <Check v-if="idx < currentStepIndex" class="w-4 h-4" />
+                <span v-else>{{ idx + 1 }}</span>
+              </div>
+              <span
+                class="mt-1.5 text-[11px] font-medium"
+                :class="idx <= currentStepIndex ? 'text-slate-700' : 'text-slate-400'"
+              >
+                {{ step.label }}
               </span>
             </div>
           </div>
+        </div>
 
-          <div class="text-right text-sm text-gray-500">
-            <div>ประเภท: {{ document.type === 'incoming' ? 'รับภายนอก' : 'ภายใน' }}</div>
-            <div>
-              สร้างเมื่อ:
-              {{ new Date(document.created_at).toLocaleDateString('th-TH') }}
-            </div>
-          </div>
+        <!-- Status Alert for Rejected / Cancelled -->
+        <div
+          v-if="document.status === 'rejected'"
+          class="flex items-center gap-2.5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm"
+        >
+          <AlertTriangle class="w-5 h-5 shrink-0 text-amber-600" />
+          <span>เอกสารนี้ถูกตีกลับ กรุณาแก้ไขรายละเอียดหรือไฟล์แนบ แล้วกดส่งเอกสารใหม่</span>
+        </div>
+
+        <div
+          v-if="document.status === 'cancelled'"
+          class="flex items-center gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm"
+        >
+          <XCircle class="w-5 h-5 shrink-0 text-rose-600" />
+          <span>เอกสารฉบับนี้ถูกยกเลิกแล้ว ไม่สามารถดำเนินการต่อได้</span>
         </div>
       </div>
 
-      <!-- ========================= -->
-      <!-- Main File & Attachments (Private Authorized Routes) -->
-      <!-- ========================= -->
+      <!-- Main File Preview & Attachments -->
       <div
         v-if="document.file_path || (document.attachments && document.attachments.length) || canUploadAttachment"
-        class="bg-white rounded shadow p-4 space-y-3"
+        class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-6 space-y-4"
       >
-        <h2 class="font-semibold">📎 ไฟล์เอกสารและไฟล์แนบ</h2>
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-slate-900 flex items-center gap-2">
+            <Paperclip class="w-4 h-4 text-slate-500" />
+            ไฟล์เอกสารและไฟล์แนบ
+          </h2>
 
-        <div v-if="document.file_path">
           <a
+            v-if="document.file_path"
             :href="route('documents.file', document.id)"
             target="_blank"
-            class="inline-flex items-center gap-2 text-sm text-blue-600 hover:underline"
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800"
           >
-            เปิดดูไฟล์เอกสารหลัก (PDF)
+            <ExternalLink class="w-3.5 h-3.5" />
+            เปิดเต็มหน้าจอ
           </a>
         </div>
 
-        <ul v-if="document.attachments && document.attachments.length" class="space-y-1 text-sm">
-          <li v-for="att in document.attachments" :key="att.id">
+        <!-- Inline PDF Preview -->
+        <div v-if="document.file_path" class="rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+          <iframe
+            :src="route('documents.file', document.id)"
+            class="w-full h-[520px]"
+            title="PDF Preview"
+          />
+        </div>
+
+        <ul v-if="document.attachments && document.attachments.length" class="divide-y divide-slate-100 border border-slate-200 rounded-xl">
+          <li
+            v-for="att in document.attachments"
+            :key="att.id"
+            class="px-4 py-2.5 flex items-center justify-between text-sm hover:bg-slate-50"
+          >
+            <span class="flex items-center gap-2 text-slate-700">
+              <FileText class="w-4 h-4 text-slate-400" />
+              {{ att.file_name }}
+            </span>
             <a
               :href="route('documents.attachments.show', [document.id, att.id])"
               target="_blank"
-              class="text-blue-600 hover:underline"
+              class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline"
             >
-              📄 {{ att.file_name }}
+              <ExternalLink class="w-3.5 h-3.5" />
+              เปิดไฟล์
             </a>
           </li>
         </ul>
@@ -141,54 +256,53 @@ const actionLabelMap = {
         <form
           v-if="canUploadAttachment"
           @submit.prevent="uploadAttachment"
-          class="pt-2 border-t flex flex-wrap items-center gap-3"
+          class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3"
         >
           <input
             type="file"
             accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
             @change="e => attachmentForm.file = e.target.files[0]"
-            class="text-sm border rounded p-1.5"
+            class="text-sm border border-slate-200 rounded-lg p-1.5 bg-slate-50"
           />
           <button
             type="submit"
             :disabled="!attachmentForm.file || attachmentForm.processing"
-            class="px-3 py-1.5 bg-gray-800 text-white text-sm rounded disabled:opacity-50"
+            class="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-800 text-white text-sm font-medium rounded-lg hover:bg-slate-900 disabled:opacity-50 transition"
           >
+            <Upload class="w-4 h-4" />
             {{ attachmentForm.processing ? 'กำลังอัปโหลด...' : 'อัปโหลดไฟล์แนบ' }}
           </button>
-          <p v-if="attachmentForm.errors.file" class="text-sm text-red-600 w-full">
+          <p v-if="attachmentForm.errors.file" class="text-sm text-rose-600 w-full">
             {{ attachmentForm.errors.file }}
           </p>
         </form>
       </div>
 
-      <!-- ========================= -->
       <!-- Edit / Submit / Resubmit -->
-      <!-- ========================= -->
       <div
         v-if="canEdit || canSubmitOrResubmit"
-        class="bg-white p-4 rounded shadow flex flex-wrap items-center justify-end gap-3"
+        class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-end gap-3"
       >
         <Link
           v-if="canEdit"
           :href="route('documents.edit', document.id)"
-          class="px-4 py-2 bg-amber-500 text-white rounded hover:bg-amber-600"
+          class="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-500 text-white text-sm font-medium rounded-lg hover:bg-amber-600 transition"
         >
-          ✏️ แก้ไขเอกสาร
+          <Pencil class="w-4 h-4" />
+          แก้ไขเอกสาร
         </Link>
 
         <button
           v-if="canSubmitOrResubmit"
-          class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+          class="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition"
           @click="submitDraft"
         >
+          <Send class="w-4 h-4" />
           {{ document.status === 'rejected' ? 'ส่งเอกสารใหม่' : 'ส่งเอกสาร' }}
         </button>
       </div>
 
-      <!-- ========================= -->
       <!-- Workflow Actions -->
-      <!-- ========================= -->
       <WorkflowActions
         v-if="!['draft', 'cancelled'].includes(document.status)"
         :document="document"
@@ -196,81 +310,65 @@ const actionLabelMap = {
         @open-distribute="showDistributeModal = true"
       />
 
-      <div
-        v-if="document.status === 'cancelled'"
-        class="bg-red-50 border border-red-200 text-red-700 p-4 rounded"
-      >
-        เอกสารฉบับนี้ถูกยกเลิกแล้ว ไม่สามารถดำเนินการต่อได้
-      </div>
-
-      <!-- ========================= -->
       <!-- Distributions -->
-      <!-- ========================= -->
       <div
         v-if="document.distributions && document.distributions.length"
-        class="bg-white rounded shadow p-4 space-y-2"
+        class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-6 space-y-3"
       >
-        <h2 class="font-semibold">📤 รายชื่อผู้รับแจกจ่าย</h2>
+        <h2 class="font-semibold text-slate-900 flex items-center gap-2">
+          <Users class="w-4 h-4 text-slate-500" />
+          รายชื่อผู้รับแจกจ่าย
+        </h2>
         <div class="flex flex-wrap gap-2">
           <span
             v-for="dist in document.distributions"
             :key="dist.id"
-            class="px-2.5 py-1 text-xs bg-indigo-50 text-indigo-700 rounded-full"
+            class="px-3 py-1 text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full"
           >
             {{ dist.user?.name ?? 'ผู้ใช้' }}
           </span>
         </div>
       </div>
 
-      <!-- ========================= -->
       <!-- Timeline -->
-      <!-- ========================= -->
-      <div class="bg-white rounded shadow p-4">
-        <h2 class="font-semibold mb-4">ประวัติการดำเนินการ</h2>
+      <div class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-6">
+        <h2 class="font-semibold text-slate-900 flex items-center gap-2 mb-5">
+          <History class="w-4 h-4 text-slate-500" />
+          ประวัติการดำเนินการ
+        </h2>
 
-        <ul class="relative space-y-6">
+        <ul class="relative space-y-5">
           <li
             v-for="(log, index) in document.logs"
             :key="log.id"
             class="relative pl-8"
           >
-            <span
-              class="absolute left-0 top-1 w-3 h-3 rounded-full bg-gray-400"
-            />
-
+            <span class="absolute left-0 top-1.5 w-3 h-3 rounded-full bg-indigo-500 ring-4 ring-indigo-50" />
             <span
               v-if="index !== document.logs.length - 1"
-              class="absolute left-1.5 top-4 h-full w-px bg-gray-300"
+              class="absolute left-1.5 top-5 h-full w-px bg-slate-200"
             />
 
-            <div class="bg-gray-50 rounded p-3">
-              <div class="text-sm font-medium">
+            <div class="bg-slate-50 border border-slate-200/60 rounded-xl p-3.5">
+              <div class="text-sm font-semibold text-slate-800">
                 {{ actionLabelMap[log.action] ?? log.action }}
               </div>
 
-              <div class="text-xs text-gray-500">
-                โดย {{ log.user?.name ?? 'ระบบ' }}
-                · {{ new Date(log.created_at).toLocaleString('th-TH') }}
+              <div class="text-xs text-slate-500 mt-0.5">
+                โดย {{ log.user?.name ?? 'ระบบ' }} · {{ new Date(log.created_at).toLocaleString('th-TH') }}
               </div>
 
-              <div
-                v-if="log.remark"
-                class="mt-1 text-sm text-gray-700 italic"
-              >
+              <div v-if="log.remark" class="mt-1.5 text-sm text-slate-700 italic">
                 “{{ log.remark }}”
               </div>
             </div>
           </li>
 
-          <li
-            v-if="!document.logs || document.logs.length === 0"
-            class="text-sm text-gray-500"
-          >
+          <li v-if="!document.logs || document.logs.length === 0" class="text-sm text-slate-500">
             ยังไม่มีประวัติการดำเนินการ
           </li>
         </ul>
       </div>
-
     </div>
 
     <DistributeModal
