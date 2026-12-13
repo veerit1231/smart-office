@@ -6,6 +6,7 @@ use App\Constants\DocumentStatus;
 use App\Models\Document;
 use App\Models\Department;
 use App\Models\User;
+use App\Notifications\DocumentWorkflowNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -243,6 +244,15 @@ class DocumentController extends Controller
                 'to_status'   => DocumentStatus::RECEIVED,
                 'remark'      => $data['remark'] ?? 'ผู้ใช้ส่งเอกสารถึงธุรการ',
             ]);
+
+            $urgentPrefix = $request->boolean('urgent') ? '[ด่วน] ' : '';
+            User::where('role', 'clerk')->where('status', 'active')->each(fn ($clerk) =>
+                $clerk->notify(new DocumentWorkflowNotification(
+                    $document,
+                    'มีเอกสารใหม่ส่งถึงธุรการ',
+                    "{$urgentPrefix}เรื่อง: {$document->title}"
+                ))
+            );
         }
 
         return redirect()
@@ -269,13 +279,20 @@ class DocumentController extends Controller
             'department_id' => ['required', 'exists:departments,id'],
             'document_date' => ['nullable', 'date'],
             'file'          => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'urgent'        => ['nullable', 'boolean'],
             'remark'        => ['nullable', 'string', 'max:255'],
         ]);
+
+        $meta = $document->meta ?? [];
+        if ($request->has('urgent')) {
+            $meta['urgent'] = $request->boolean('urgent');
+        }
 
         $updateData = [
             'title'         => $data['title'],
             'department_id' => $data['department_id'],
             'document_date' => $data['document_date'] ?? $document->document_date,
+            'meta'          => $meta,
         ];
 
         if ($request->hasFile('file')) {
@@ -322,6 +339,7 @@ class DocumentController extends Controller
         return Inertia::render('Documents/Show', [
             'document'            => $document,
             'canCancel'           => $document->canBeCancelled(),
+            'canDelete'           => auth()->user()->can('delete', $document),
             'canEdit'             => auth()->user()->can('update', $document),
             'canUploadAttachment' => auth()->user()->can('uploadAttachment', $document),
             'users'               => $users,
@@ -329,5 +347,28 @@ class DocumentController extends Controller
                 'user' => auth()->user(),
             ],
         ]);
+    }
+
+    public function destroy(Document $document)
+    {
+        $this->authorize('delete', $document);
+
+        foreach ($document->attachments as $att) {
+            Storage::disk('local')->delete($att->file_path);
+            Storage::disk('public')->delete($att->file_path);
+        }
+
+        if ($document->file_path) {
+            Storage::disk('local')->delete($document->file_path);
+            Storage::disk('public')->delete($document->file_path);
+        }
+
+        $document->attachments()->delete();
+        $document->logs()->delete();
+        $document->forceDelete();
+
+        return redirect()
+            ->route('documents.index')
+            ->with('success', 'ลบเอกสารร่างเรียบร้อยแล้ว');
     }
 }

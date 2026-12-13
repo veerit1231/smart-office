@@ -16,6 +16,7 @@ const form = useForm({
     ? String(props.document.document_date).slice(0, 10)
     : new Date().toISOString().slice(0, 10),
   file: null,
+  urgent: Boolean(props.document.meta?.urgent ?? false),
   remark: '',
 })
 
@@ -106,6 +107,18 @@ const submit = () => {
               <p v-if="form.document_date" class="text-sm text-gray-500 mt-1">
                 วันที่เลือก: {{ dayjs(form.document_date).format('DD/MM/YYYY') }}
               </p>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <input
+                id="urgent"
+                type="checkbox"
+                v-model="form.urgent"
+                class="rounded border-gray-300 text-rose-600 focus:ring-rose-500"
+              />
+              <label for="urgent" class="text-sm font-medium text-rose-700 cursor-pointer">
+                เรื่องด่วน
+              </label>
             </div>
 
             <div v-if="document.type === 'incoming'">

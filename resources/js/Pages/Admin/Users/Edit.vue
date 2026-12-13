@@ -15,6 +15,8 @@ const form = useForm({
   email: props.user.email,
   role: props.user.role,
   status: props.user.status,
+  password: '',
+  password_confirmation: '',
 })
 </script>
 
@@ -90,6 +92,37 @@ const form = useForm({
           <p v-if="form.errors.status" class="form-error">
             {{ form.errors.status }}
           </p>
+        </div>
+
+        <!-- Password (Optional) -->
+        <div class="pt-4 border-t border-gray-200 space-y-4">
+          <p class="text-xs text-gray-500">
+            เว้นว่างไว้หากไม่ต้องการเปลี่ยนรหัสผ่านของผู้ใช้งานนี้
+          </p>
+
+          <div>
+            <label class="form-label">รหัสผ่านใหม่</label>
+            <input
+              v-model="form.password"
+              type="password"
+              autocomplete="new-password"
+              placeholder="อย่างน้อย 6 ตัวอักษร"
+              class="form-input"
+            />
+            <p v-if="form.errors.password" class="form-error">
+              {{ form.errors.password }}
+            </p>
+          </div>
+
+          <div>
+            <label class="form-label">ยืนยันรหัสผ่านใหม่</label>
+            <input
+              v-model="form.password_confirmation"
+              type="password"
+              autocomplete="new-password"
+              class="form-input"
+            />
+          </div>
         </div>
 
         <!-- Actions -->

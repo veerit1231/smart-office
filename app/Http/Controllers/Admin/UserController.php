@@ -113,7 +113,14 @@ class UserController extends Controller
             ],
             'role' => ['required', 'in:admin,user,clerk,director'],
             'status' => ['required', 'in:active,inactive'],
+            'password' => ['nullable', 'confirmed', 'min:6'],
         ]);
+
+        if (! empty($validated['password'])) {
+            $validated['password'] = bcrypt($validated['password']);
+        } else {
+            unset($validated['password']);
+        }
 
         $user->update($validated);
 

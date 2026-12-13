@@ -55,7 +55,7 @@ return [
             | ไม่งั้น UI จะ backup ไม่ผ่าน
             */
             'dump' => [
-                'dump_binary_path' => 'E:/xampp/mysql/bin', // 🔧 ปรับตามเครื่อง
+                'dump_binary_path' => 'D:/xampp/mysql/bin', // 🔧 ปรับตามเครื่อง
                 'use_single_transaction' => true,
                 'timeout' => 300,
             ],

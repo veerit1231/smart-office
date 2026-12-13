@@ -10,6 +10,7 @@ use App\Models\DocumentCounter;
 use App\Models\User;
 use App\Notifications\DocumentApprovedNotification;
 use App\Notifications\DocumentDistributedNotification;
+use App\Notifications\DocumentWorkflowNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,16 @@ class DocumentWorkflowController extends Controller
                 toStatus: DocumentStatus::RECEIVED,
                 remark: $request->remark ?: ($isResubmit ? 'แก้ไขและส่งเอกสารใหม่' : 'ผู้ใช้ส่งเอกสาร'),
                 nextStep: self::STEP_CLERK
+            );
+
+            $urgentPrefix = !empty($document->meta['urgent']) ? '[ด่วน] ' : '';
+            $title = $isResubmit ? 'มีเอกสารแก้ไขส่งใหม่ถึงธุรการ' : 'มีเอกสารใหม่ส่งถึงธุรการ';
+            User::where('role', 'clerk')->where('status', 'active')->each(fn ($clerk) =>
+                $clerk->notify(new DocumentWorkflowNotification(
+                    $document,
+                    $title,
+                    "{$urgentPrefix}เรื่อง: {$document->title}"
+                ))
             );
         });
 
@@ -81,25 +92,58 @@ class DocumentWorkflowController extends Controller
                 remark: $request->remark ?? 'เสนอผู้บริหาร',
                 nextStep: self::STEP_DIRECTOR
             );
+
+            $urgentPrefix = !empty($document->meta['urgent']) ? '[ด่วน] ' : '';
+            User::where('role', 'director')->where('status', 'active')->each(fn ($director) =>
+                $director->notify(new DocumentWorkflowNotification(
+                    $document,
+                    'มีเอกสารรอพิจารณาอนุมัติ',
+                    "{$urgentPrefix}เลขที่ {$document->doc_no} เรื่อง: {$document->title}"
+                ))
+            );
         });
 
         return back()->with('success', 'เสนอผู้บริหารเรียบร้อยแล้ว');
     }
 
-    public function approve(Document $document)
+    public function approve(Request $request, Document $document)
     {
         $this->authorizeRole(['director', 'admin']);
 
-        DB::transaction(function () use ($document) {
+        $data = $request->validate([
+            'remark'      => 'nullable|string|max:1000',
+            'signed_file' => 'nullable|file|mimes:pdf|max:10240',
+        ]);
+
+        DB::transaction(function () use ($request, $document, $data) {
             $document->refresh();
 
             $this->ensureStatus($document, DocumentStatus::WAITING_DIRECTOR);
+
+            if ($request->hasFile('signed_file')) {
+                $file = $request->file('signed_file');
+                $path = $file->store('documents/attachments', 'local');
+                $document->attachments()->create([
+                    'file_name'   => '[ฉบับลงนาม] ' . $file->getClientOriginalName(),
+                    'file_path'   => $path,
+                    'uploaded_by' => Auth::id(),
+                ]);
+            }
+
+            $endorsement = trim((string) ($data['remark'] ?? ''));
+            $meta = $document->meta ?? [];
+            $meta['approved_by'] = Auth::user()->name;
+            $meta['approved_at'] = now()->toDateTimeString();
+            if ($endorsement !== '') {
+                $meta['approved_remark'] = $endorsement;
+            }
+            $document->update(['meta' => $meta]);
 
             $this->transition(
                 document: $document,
                 action: 'approve',
                 toStatus: DocumentStatus::APPROVED,
-                remark: 'ผู้อำนวยการอนุมัติ',
+                remark: $endorsement !== '' ? $endorsement : 'ผู้อำนวยการอนุมัติ',
                 nextStep: self::STEP_CLERK
             );
 
@@ -110,7 +154,7 @@ class DocumentWorkflowController extends Controller
                 );
             }
 
-            User::where('role', 'clerk')->each(fn ($user) =>
+            User::where('role', 'clerk')->where('status', 'active')->each(fn ($user) =>
                 $user->notify(new DocumentApprovedNotification($document))
             );
         });
@@ -138,6 +182,26 @@ class DocumentWorkflowController extends Controller
                 remark: $request->remark,
                 nextStep: self::STEP_CLERK
             );
+
+            $docLabel = $document->doc_no ? "เลขที่ {$document->doc_no}" : $document->title;
+            $rejectMsg = "เอกสาร {$docLabel} ถูกตีกลับ: {$request->remark}";
+
+            $document->load('creator');
+            if ($document->creator) {
+                $document->creator->notify(new DocumentWorkflowNotification(
+                    $document,
+                    'เอกสารถูกตีกลับ',
+                    $rejectMsg
+                ));
+            }
+
+            User::where('role', 'clerk')->where('status', 'active')->each(fn ($clerk) =>
+                $clerk->notify(new DocumentWorkflowNotification(
+                    $document,
+                    'เอกสารถูกตีกลับ',
+                    $rejectMsg
+                ))
+            );
         });
 
         return back()->with('success', 'ตีกลับเอกสารแล้ว');
@@ -156,36 +220,52 @@ class DocumentWorkflowController extends Controller
         DB::transaction(function () use ($document, $data) {
             $document->refresh();
 
-            $this->ensureStatus($document, DocumentStatus::APPROVED);
-
-            abort_if(
-                $document->distributions()->exists(),
+            abort_unless(
+                in_array($document->status, [DocumentStatus::APPROVED, DocumentStatus::DISTRIBUTED], true),
                 403,
-                'เอกสารถูกแจกจ่ายไปแล้ว'
+                "ไม่สามารถแจกจ่ายได้ในสถานะ {$document->status}"
             );
 
+            $isAdditional = $document->status === DocumentStatus::DISTRIBUTED;
+            $newDistributions = [];
+
             foreach ($data['user_ids'] as $userId) {
-                DocumentDistribution::firstOrCreate([
+                $dist = DocumentDistribution::firstOrCreate([
                     'document_id' => $document->id,
                     'user_id'     => $userId,
                 ]);
+                if ($dist->wasRecentlyCreated) {
+                    $newDistributions[] = $dist;
+                }
             }
 
-            $this->transition(
-                document: $document,
-                action: 'distribute',
-                toStatus: DocumentStatus::DISTRIBUTED,
-                remark: $data['remark'] ?? 'แจกจ่ายเอกสาร',
-                nextStep: null
-            );
+            if ($isAdditional) {
+                if (count($newDistributions) > 0) {
+                    DocumentLog::create([
+                        'document_id' => $document->id,
+                        'user_id'     => Auth::id(),
+                        'action'      => 'distribute_add',
+                        'from_status' => DocumentStatus::DISTRIBUTED,
+                        'to_status'   => DocumentStatus::DISTRIBUTED,
+                        'remark'      => $data['remark'] ?? ('แจกจ่ายเพิ่มเติม ' . count($newDistributions) . ' คน'),
+                    ]);
+                }
+            } else {
+                $this->transition(
+                    document: $document,
+                    action: 'distribute',
+                    toStatus: DocumentStatus::DISTRIBUTED,
+                    remark: $data['remark'] ?? 'แจกจ่ายเอกสาร',
+                    nextStep: null
+                );
+            }
 
-            $document->load('distributions.user');
-
-            $document->distributions->each(fn ($dist) =>
+            foreach ($newDistributions as $dist) {
+                $dist->load('user');
                 $dist->user?->notify(
                     new DocumentDistributedNotification($document)
-                )
-            );
+                );
+            }
         });
 
         return back()->with('success', 'แจกจ่ายเอกสารเรียบร้อยแล้ว');
@@ -251,6 +331,36 @@ class DocumentWorkflowController extends Controller
             : 'ยกเลิกเอกสารเรียบร้อยแล้ว';
 
         return back()->with('success', $msg);
+    }
+
+    /**
+     * ✅ ผู้รับแจกจ่ายกดรับทราบเอกสาร
+     */
+    public function acknowledge(Document $document)
+    {
+        $this->authorize('view', $document);
+
+        $dist = $document->distributions()
+            ->where('user_id', Auth::id())
+            ->firstOrFail();
+
+        if (! $dist->is_read) {
+            $dist->update([
+                'is_read' => true,
+                'read_at' => now(),
+            ]);
+
+            DocumentLog::create([
+                'document_id' => $document->id,
+                'user_id'     => Auth::id(),
+                'action'      => 'acknowledge',
+                'from_status' => $document->status,
+                'to_status'   => $document->status,
+                'remark'      => 'รับทราบเอกสารแล้ว',
+            ]);
+        }
+
+        return back()->with('success', 'บันทึกการรับทราบเอกสารเรียบร้อยแล้ว');
     }
 
     private function authorizeRole(array $roles): void

@@ -20,8 +20,31 @@ class ReportController extends Controller
             'to'         => $request->input('to'),
         ];
 
+        $user = auth()->user();
+
         $query = Document::query()
             ->with(['department', 'creator:id,name']);
+
+        if ($user->role === 'user') {
+            $query->where(function ($q) use ($user) {
+                $q->where('created_by', $user->id)
+                  ->orWhereHas('distributions', fn ($d) => $d->where('user_id', $user->id));
+            });
+        } elseif ($user->role === 'clerk') {
+            $query->whereIn('status', [
+                DocumentStatus::RECEIVED,
+                DocumentStatus::WAITING_DIRECTOR,
+                DocumentStatus::APPROVED,
+                DocumentStatus::REJECTED,
+                DocumentStatus::DISTRIBUTED,
+                DocumentStatus::CANCELLED,
+            ]);
+        } elseif ($user->role === 'director') {
+            $query->whereIn('status', [
+                DocumentStatus::WAITING_DIRECTOR,
+                DocumentStatus::APPROVED,
+            ]);
+        }
 
         if ($filters['type']) {
             $query->where('type', $filters['type']);
@@ -35,11 +58,12 @@ class ReportController extends Controller
             $query->where('status', $filters['status']);
         }
 
-        if ($filters['from'] && $filters['to']) {
-            $query->whereBetween('created_at', [
-                $filters['from'] . ' 00:00:00',
-                $filters['to'] . ' 23:59:59',
-            ]);
+        if ($filters['from']) {
+            $query->whereRaw('DATE(COALESCE(document_date, created_at)) >= ?', [$filters['from']]);
+        }
+
+        if ($filters['to']) {
+            $query->whereRaw('DATE(COALESCE(document_date, created_at)) <= ?', [$filters['to']]);
         }
 
         $documents = $query->latest()->get();

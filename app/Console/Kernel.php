@@ -13,7 +13,7 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule)
 {
     $schedule->command('backup:run --only-db')
-        ->dailyAt('16.30')
+        ->dailyAt('16:30')
         ->withoutOverlapping();
 }
 

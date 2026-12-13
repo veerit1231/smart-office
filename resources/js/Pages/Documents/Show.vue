@@ -18,11 +18,14 @@ import {
   XCircle,
   ArrowLeft,
   Upload,
+  Trash2,
+  CheckCircle2,
 } from 'lucide-vue-next'
 
 const props = defineProps({
   document: Object,
   canCancel: Boolean,
+  canDelete: Boolean,
   canEdit: Boolean,
   canUploadAttachment: Boolean,
   users: {
@@ -44,6 +47,10 @@ const canSubmitOrResubmit = computed(() => {
   if (user.role === 'admin') return true
   return props.document.created_by === user.id
 })
+
+const myDistribution = computed(() =>
+  (props.document.distributions || []).find((d) => d.user_id === user.id)
+)
 
 /* =======================
    5-Step Workflow Stepper
@@ -87,6 +94,24 @@ const uploadAttachment = () => {
   })
 }
 
+const deleteDraft = () => {
+  if (!confirm('ต้องการลบเอกสารร่างนี้ถาวรหรือไม่?')) return
+  router.delete(route('documents.destroy', props.document.id))
+}
+
+const deleteAttachment = (attId) => {
+  if (!confirm('ต้องการลบไฟล์แนบนี้หรือไม่?')) return
+  router.delete(route('documents.attachments.destroy', [props.document.id, attId]), {
+    preserveScroll: true,
+  })
+}
+
+const acknowledgeDocument = () => {
+  router.post(route('documents.acknowledge', props.document.id), {}, {
+    preserveScroll: true,
+  })
+}
+
 const actionLabelMap = {
   created: 'สร้างเอกสาร',
   updated: 'แก้ไขเอกสาร',
@@ -98,6 +123,8 @@ const actionLabelMap = {
   reject: 'ตีกลับ',
   cancel: 'ยกเลิกเอกสาร',
   distribute: 'แจกจ่าย',
+  distribute_add: 'แจกจ่ายเพิ่มเติม',
+  acknowledge: 'รับทราบเอกสาร',
 }
 </script>
 
@@ -199,6 +226,40 @@ const actionLabelMap = {
           <XCircle class="w-5 h-5 shrink-0 text-rose-600" />
           <span>เอกสารฉบับนี้ถูกยกเลิกแล้ว ไม่สามารถดำเนินการต่อได้</span>
         </div>
+
+        <!-- คำสั่ง / เกษียนหนังสือ ผอ. -->
+        <div
+          v-if="document.meta?.approved_remark"
+          class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm space-y-1"
+        >
+          <div class="font-semibold flex items-center gap-1.5 text-emerald-800">
+            <CheckCircle2 class="w-4 h-4" />
+            คำสั่ง / เกษียนหนังสือผู้อำนวยการ
+          </div>
+          <p class="text-slate-700">{{ document.meta.approved_remark }}</p>
+        </div>
+
+        <!-- ปุ่มรับทราบเอกสารสำหรับผู้รับแจกจ่าย -->
+        <div
+          v-if="myDistribution"
+          class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl border text-sm"
+          :class="myDistribution.is_read ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-indigo-50 border-indigo-200 text-indigo-900'"
+        >
+          <span class="font-medium">
+            {{ myDistribution.is_read
+              ? `คุณกดรับทราบเอกสารนี้แล้ว (${new Date(myDistribution.read_at).toLocaleString('th-TH')})`
+              : 'คุณได้รับแจกจ่ายเอกสารฉบับนี้ กรุณากดยืนยันการรับทราบ' }}
+          </span>
+          <button
+            v-if="!myDistribution.is_read"
+            type="button"
+            @click="acknowledgeDocument"
+            class="inline-flex items-center gap-1.5 px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition"
+          >
+            <Check class="w-4 h-4" />
+            รับทราบเอกสาร
+          </button>
+        </div>
       </div>
 
       <!-- Main File Preview & Attachments -->
@@ -242,14 +303,25 @@ const actionLabelMap = {
               <FileText class="w-4 h-4 text-slate-400" />
               {{ att.file_name }}
             </span>
-            <a
-              :href="route('documents.attachments.show', [document.id, att.id])"
-              target="_blank"
-              class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline"
-            >
-              <ExternalLink class="w-3.5 h-3.5" />
-              เปิดไฟล์
-            </a>
+            <div class="flex items-center gap-3">
+              <a
+                :href="route('documents.attachments.show', [document.id, att.id])"
+                target="_blank"
+                class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline"
+              >
+                <ExternalLink class="w-3.5 h-3.5" />
+                เปิดไฟล์
+              </a>
+              <button
+                v-if="canUploadAttachment"
+                type="button"
+                @click="deleteAttachment(att.id)"
+                class="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:underline"
+              >
+                <Trash2 class="w-3.5 h-3.5" />
+                ลบ
+              </button>
+            </div>
           </li>
         </ul>
 
@@ -278,11 +350,21 @@ const actionLabelMap = {
         </form>
       </div>
 
-      <!-- Edit / Submit / Resubmit -->
+      <!-- Edit / Delete / Submit / Resubmit -->
       <div
-        v-if="canEdit || canSubmitOrResubmit"
+        v-if="canEdit || canDelete || canSubmitOrResubmit"
         class="bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-end gap-3"
       >
+        <button
+          v-if="canDelete"
+          type="button"
+          @click="deleteDraft"
+          class="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 text-white text-sm font-medium rounded-lg hover:bg-rose-700 transition mr-auto"
+        >
+          <Trash2 class="w-4 h-4" />
+          ลบเอกสารร่าง
+        </button>
+
         <Link
           v-if="canEdit"
           :href="route('documents.edit', document.id)"
@@ -323,9 +405,16 @@ const actionLabelMap = {
           <span
             v-for="dist in document.distributions"
             :key="dist.id"
-            class="px-3 py-1 text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full"
+            class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full border"
+            :class="dist.is_read
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-slate-50 text-slate-600 border-slate-200'"
           >
-            {{ dist.user?.name ?? 'ผู้ใช้' }}
+            <Check v-if="dist.is_read" class="w-3.5 h-3.5" />
+            <span>{{ dist.user?.name ?? 'ผู้ใช้' }}</span>
+            <span v-if="dist.is_read && dist.read_at" class="text-[11px] opacity-75">
+              ({{ new Date(dist.read_at).toLocaleDateString('th-TH') }})
+            </span>
           </span>
         </div>
       </div>

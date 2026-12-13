@@ -14,7 +14,7 @@ class ExternalDocumentController extends Controller
 {
     public function index()
     {
-        abort_unless(Auth::user()->role === 'clerk', 403);
+        abort_unless(in_array(Auth::user()->role, ['clerk', 'admin'], true), 403);
 
         $documents = Document::where('type', 'incoming')
             ->with('department')
@@ -32,7 +32,7 @@ class ExternalDocumentController extends Controller
 
     public function create()
     {
-        abort_unless(Auth::user()->role === 'clerk', 403);
+        abort_unless(in_array(Auth::user()->role, ['clerk', 'admin'], true), 403);
 
         return Inertia::render('Documents/ExternalCreate', [
             'departments' => Department::orderBy('name')->get(['id', 'name']),
@@ -41,7 +41,7 @@ class ExternalDocumentController extends Controller
 
     public function store(Request $request)
     {
-        abort_unless(Auth::user()->role === 'clerk', 403);
+        abort_unless(in_array(Auth::user()->role, ['clerk', 'admin'], true), 403);
 
         $data = $request->validate([
             'file'          => 'required|file|mimes:pdf|max:10240',

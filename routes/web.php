@@ -34,7 +34,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     | 📥 Incoming / External Documents (CLERK เท่านั้น)
     |--------------------------------------------------------------------------
     */
-    Route::middleware('role:clerk')->group(function () {
+    Route::middleware('role:clerk,admin')->group(function () {
 
         Route::get('/documents/incoming', [
             ExternalDocumentController::class,
@@ -80,6 +80,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('document')
         ->name('documents.update');
 
+    Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])
+        ->whereNumber('document')
+        ->name('documents.destroy');
+
     /*
     |--------------------------------------------------------------------------
     | 📎 Private File Serving & Attachments
@@ -99,6 +103,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         DocumentAttachmentController::class,
         'show',
     ])->whereNumber(['document', 'attachment'])->name('documents.attachments.show');
+
+    Route::delete('/documents/{document}/attachments/{attachment}', [
+        DocumentAttachmentController::class,
+        'destroy',
+    ])->whereNumber(['document', 'attachment'])->name('documents.attachments.destroy');
 
     /*
     |--------------------------------------------------------------------------
@@ -135,13 +144,19 @@ Route::middleware(['auth', 'active'])->group(function () {
         'cancel',
     ])->whereNumber('document')->name('documents.cancel');
 
+    Route::post('/documents/{document}/acknowledge', [
+        DocumentWorkflowController::class,
+        'acknowledge',
+    ])->whereNumber('document')->name('documents.acknowledge');
+
     /*
     |--------------------------------------------------------------------------
     | 🏢 Departments (master data)
     |--------------------------------------------------------------------------
     */
     Route::resource('departments', DepartmentController::class)
-        ->except(['show', 'create', 'edit']);
+        ->except(['show', 'create', 'edit'])
+        ->middleware('admin');
 
     /*
     |--------------------------------------------------------------------------

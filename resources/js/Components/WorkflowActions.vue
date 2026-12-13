@@ -14,6 +14,7 @@ const page = usePage()
 const user = page.props.auth.user
 
 const remark = ref('')
+const signedFile = ref(null)
 const loading = ref(false)
 const pendingAction = ref(null)
 
@@ -33,7 +34,7 @@ const canReject = computed(() =>
 )
 
 const canDistribute = computed(() =>
-  props.document.status === 'approved' &&
+  ['approved', 'distributed'].includes(props.document.status) &&
   ['clerk', 'admin'].includes(user.role)
 )
 
@@ -108,15 +109,22 @@ const executeAction = () => {
     cancel: 'documents.cancel',
   }
 
+  const payload = { remark: remark.value }
+  if (pendingAction.value === 'approve' && signedFile.value) {
+    payload.signed_file = signedFile.value
+  }
+
   router.post(
     route(routes[pendingAction.value], props.document.id),
-    { remark: remark.value },
+    payload,
     {
+      forceFormData: Boolean(payload.signed_file),
       preserveScroll: true,
       onFinish: () => {
         loading.value = false
         pendingAction.value = null
         remark.value = ''
+        signedFile.value = null
       },
     }
   )
@@ -136,8 +144,18 @@ const executeAction = () => {
     <textarea
       v-model="remark"
       class="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-      placeholder="หมายเหตุ / ความเห็น (จำเป็นเมื่อตีกลับหรือยกเลิก)"
+      placeholder="หมายเหตุ / คำสั่งเกษียนหนังสือ (จำเป็นเมื่อตีกลับหรือยกเลิก)"
     />
+
+    <div v-if="canApprove" class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+      <label class="font-medium text-slate-700">แนบไฟล์ฉบับลงนาม (PDF ถ้ามี):</label>
+      <input
+        type="file"
+        accept="application/pdf"
+        @change="e => signedFile = e.target.files[0] || null"
+        class="border border-slate-200 rounded-lg p-1.5 bg-slate-50"
+      />
+    </div>
 
     <div class="flex gap-2 flex-wrap">
       <button
@@ -173,7 +191,7 @@ const executeAction = () => {
         :disabled="loading"
         @click="emit('open-distribute')"
       >
-        แจกจ่ายเอกสาร
+        {{ props.document.status === 'distributed' ? 'แจกจ่ายเพิ่มเติม' : 'แจกจ่ายเอกสาร' }}
       </button>
 
       <button

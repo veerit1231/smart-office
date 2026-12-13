@@ -53,6 +53,21 @@ class DocumentAttachmentController extends Controller
         return $this->serveFile($attachment->file_path, $attachment->file_name);
     }
 
+    /**
+     * 🗑️ ลบไฟล์แนบ (เฉพาะผู้มีสิทธิ์แก้ไขหรือธุรการในขั้นรับเรื่อง)
+     */
+    public function destroy(Document $document, DocumentAttachment $attachment)
+    {
+        $this->authorize('uploadAttachment', $document);
+        abort_unless($attachment->document_id === $document->id, 404);
+
+        Storage::disk('local')->delete($attachment->file_path);
+        Storage::disk('public')->delete($attachment->file_path);
+        $attachment->delete();
+
+        return back()->with('success', 'ลบไฟล์แนบเรียบร้อยแล้ว');
+    }
+
     private function serveFile(string $path, string $filename)
     {
         // รองรับทั้งไฟล์ใหม่บน local disk และไฟล์เดิมที่เคยอยู่บน public disk
