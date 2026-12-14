@@ -3,6 +3,7 @@ import { Link, router, usePage } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import useAuth from '@/composables/useAuth'
 import {
+  LayoutDashboard,
   FileText,
   FilePlus2,
   Inbox,
@@ -54,6 +55,19 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
           งานสารบรรณ
         </div>
         <ul class="space-y-1">
+          <li>
+            <Link
+              :href="route('dashboard')"
+              class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
+              :class="isActive('/dashboard')
+                ? 'bg-indigo-600/20 text-indigo-300 font-medium'
+                : 'hover:bg-slate-800/80 hover:text-white'"
+            >
+              <LayoutDashboard class="w-4 h-4 shrink-0" />
+              <span>แดชบอร์ด</span>
+            </Link>
+          </li>
+
           <li>
             <Link
               :href="route('documents.index')"

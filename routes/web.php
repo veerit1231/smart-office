@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\DocumentWorkflowController;
 use App\Http\Controllers\DocumentAttachmentController;
@@ -17,7 +18,7 @@ use App\Http\Controllers\Admin\BackupController;
 |--------------------------------------------------------------------------
 */
 Route::get('/', function () {
-    return redirect()->route('documents.index');
+    return redirect()->route('dashboard');
 });
 
 require __DIR__ . '/auth.php';
@@ -28,6 +29,9 @@ require __DIR__ . '/auth.php';
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth', 'active'])->group(function () {
+
+    Route::get('/dashboard', [DashboardController::class, 'index'])
+        ->name('dashboard');
 
     /*
     |--------------------------------------------------------------------------
