@@ -3,7 +3,6 @@ import { router, usePage, useForm, Link } from '@inertiajs/vue3'
 import { ref, computed, watch } from 'vue'
 import AppLayout from '@/Layouts/AppLayout.vue'
 import StatusBadge from '@/Components/StatusBadge.vue'
-import DistributeModal from '@/Components/DistributeModal.vue'
 import debounce from 'lodash/debounce'
 import dayjs from 'dayjs'
 import 'dayjs/locale/th'
@@ -21,6 +20,7 @@ import {
   ArrowUp,
   ArrowDown,
   Flame,
+  X,
 } from 'lucide-vue-next'
 
 dayjs.locale('th')
@@ -30,12 +30,23 @@ defineOptions({ layout: AppLayout })
 const props = defineProps({
   documents: Object,
   summary: Object,
-  users: Array,
   departments: Array,
+  activeDepartments: {
+    type: Array,
+    default: () => [],
+  },
   statuses: Object,
   years: {
     type: Array,
     default: () => [],
+  },
+  today: {
+    type: String,
+    default: '',
+  },
+  creatorName: {
+    type: String,
+    default: null,
   },
   filters: {
     type: Object,
@@ -43,17 +54,12 @@ const props = defineProps({
   },
 })
 
-const departmentOptions = ref([...props.departments])
-
-watch(
-  () => props.departments,
-  (newVal) => {
-    departmentOptions.value = [...newVal]
-  }
+const activeDepartmentOptions = computed(() =>
+  props.activeDepartments.length ? props.activeDepartments : props.departments
 )
 
 const page = usePage()
-const role = computed(() => page.props.auth.user.role)
+const role = computed(() => page.props.auth?.user?.role)
 
 const filterForm = ref({
   search: props.filters.search || '',
@@ -63,6 +69,7 @@ const filterForm = ref({
   year: props.filters.year || '',
   urgent: Boolean(props.filters.urgent),
   mine: Boolean(props.filters.mine),
+  creator: props.filters.creator || '',
   sort: props.filters.sort || 'created_at',
   direction: props.filters.direction || 'desc',
   per_page: Number(props.filters.per_page) || 15,
@@ -91,7 +98,8 @@ const hasActiveFilters = computed(() => {
     filterForm.value.department ||
     filterForm.value.year ||
     filterForm.value.urgent ||
-    filterForm.value.mine
+    filterForm.value.mine ||
+    filterForm.value.creator
   )
 })
 
@@ -108,6 +116,7 @@ const resetFilters = () => {
     year: '',
     urgent: false,
     mine: false,
+    creator: '',
     sort: 'created_at',
     direction: 'desc',
     per_page: filterForm.value.per_page || 15,
@@ -138,17 +147,17 @@ const hasAttachment = (doc) => {
    Incoming Modal
 ======================= */
 const showIncomingModal = ref(false)
+const defaultDate = props.today || dayjs().format('YYYY-MM-DD')
 
 const incomingForm = useForm({
   file: null,
   title: '',
-  department_id: null,
-  doc_date: '',
-  received_date: '',
+  department_id: '',
+  doc_date: defaultDate,
+  received_date: defaultDate,
   purpose: 'inform',
   notify_to: '',
   urgent: false,
-  use_esign: true,
 })
 
 const submitIncoming = () => {
@@ -162,7 +171,7 @@ const submitIncoming = () => {
 }
 
 /* =======================
-   Department Modal
+   Department Modal (Admin Only)
 ======================= */
 const showDepartmentModal = ref(false)
 
@@ -176,20 +185,9 @@ const submitDepartment = () => {
     onSuccess: () => {
       showDepartmentModal.value = false
       departmentForm.reset()
-      router.reload({ only: ['departments'] })
+      router.reload({ only: ['departments', 'activeDepartments'] })
     },
   })
-}
-
-/* =======================
-   Distribute Modal
-======================= */
-const selectedDocument = ref(null)
-const showDistributeModal = ref(false)
-
-const closeDistribute = () => {
-  selectedDocument.value = null
-  showDistributeModal.value = false
 }
 </script>
 
@@ -202,7 +200,7 @@ const closeDistribute = () => {
         <p class="text-sm text-slate-500 mt-0.5">ติดตามสถานะ ค้นหา และดำเนินการเอกสารในระบบ</p>
       </div>
 
-      <div class="flex items-center gap-2.5">
+      <div class="flex flex-wrap items-center gap-2.5">
         <Link
           v-if="role === 'user' || role === 'admin'"
           :href="route('documents.create')"
@@ -213,7 +211,8 @@ const closeDistribute = () => {
         </Link>
 
         <button
-          v-if="role === 'clerk'"
+          v-if="role === 'clerk' || role === 'admin'"
+          type="button"
           @click="showIncomingModal = true"
           class="inline-flex items-center gap-2 px-4 py-2.5 bg-sky-600 text-white text-sm font-medium rounded-xl hover:bg-sky-700 shadow-sm transition"
         >
@@ -373,6 +372,21 @@ const closeDistribute = () => {
             />
             <span>เฉพาะของฉัน</span>
           </label>
+
+          <span
+            v-if="filterForm.creator"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full"
+          >
+            ผู้สร้าง: {{ creatorName || `#${filterForm.creator}` }}
+            <button
+              type="button"
+              @click="filterForm.creator = ''"
+              class="text-indigo-400 hover:text-indigo-700"
+              title="ล้างตัวกรองผู้สร้าง"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
+          </span>
         </div>
 
         <button
@@ -438,7 +452,7 @@ const closeDistribute = () => {
                   class="hover:underline"
                   :class="doc.doc_no ? 'text-indigo-700' : 'text-slate-400 font-sans font-normal italic'"
                 >
-                  {{ doc.doc_no ? String(doc.doc_no).padStart(3, '0') : 'รอออกเลข' }}
+                  {{ doc.doc_no || 'รอออกเลข' }}
                 </Link>
               </td>
 
@@ -474,13 +488,14 @@ const closeDistribute = () => {
               </td>
 
               <td class="px-4 py-3.5">
-                <Link
+                <button
                   v-if="doc.creator"
-                  :href="route('documents.index', { creator: doc.creator.id })"
-                  class="text-indigo-600 hover:underline font-medium"
+                  type="button"
+                  @click="filterForm.creator = String(doc.creator.id)"
+                  class="text-indigo-600 hover:underline font-medium text-left"
                 >
                   {{ doc.creator.name }}
-                </Link>
+                </button>
                 <span v-else class="text-slate-400">-</span>
               </td>
 
@@ -569,7 +584,12 @@ const closeDistribute = () => {
     <!-- Incoming Modal -->
     <div v-if="showIncomingModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
       <div class="bg-white w-full max-w-xl rounded-2xl shadow-xl border border-slate-200 p-6 space-y-4">
-        <h2 class="text-lg font-bold text-slate-900">รับเอกสารภายนอก</h2>
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-bold text-slate-900">รับเอกสารภายนอก</h2>
+          <button type="button" @click="showIncomingModal = false" class="text-slate-400 hover:text-slate-600">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
 
         <input type="file" accept="application/pdf" @change="e => incomingForm.file = e.target.files[0]" class="w-full text-sm border border-slate-200 rounded-lg p-2" />
 
@@ -577,15 +597,20 @@ const closeDistribute = () => {
 
         <div class="space-y-1">
           <div class="flex justify-between items-center">
-            <label class="text-sm font-medium text-slate-700">หน่วยงานต้นทาง</label>
-            <button type="button" class="text-xs text-indigo-600 hover:underline" @click="showDepartmentModal = true">
+            <label class="text-sm font-medium text-slate-700">หน่วยงานเจ้าของเรื่อง</label>
+            <button
+              v-if="role === 'admin'"
+              type="button"
+              class="text-xs text-indigo-600 hover:underline"
+              @click="showDepartmentModal = true"
+            >
               + เพิ่มหน่วยงาน
             </button>
           </div>
 
-          <select v-model.number="incomingForm.department_id" class="input">
+          <select v-model="incomingForm.department_id" class="input">
             <option value="">-- เลือกหน่วยงาน --</option>
-            <option v-for="dept in departmentOptions" :key="dept.id" :value="dept.id">
+            <option v-for="dept in activeDepartmentOptions" :key="dept.id" :value="dept.id">
               {{ dept.name }}
             </option>
           </select>
@@ -611,8 +636,10 @@ const closeDistribute = () => {
         <input v-model="incomingForm.notify_to" placeholder="แจ้งถึง (ถ้ามี)" class="input" />
 
         <div class="flex gap-5 text-sm">
-          <label class="inline-flex items-center gap-2"><input type="checkbox" v-model="incomingForm.urgent" class="rounded text-rose-600" /> ด่วน</label>
-          <label class="inline-flex items-center gap-2"><input type="checkbox" v-model="incomingForm.use_esign" class="rounded text-indigo-600" /> ใช้ e-Sign</label>
+          <label class="inline-flex items-center gap-2 text-rose-600 font-medium cursor-pointer">
+            <input type="checkbox" v-model="incomingForm.urgent" class="rounded text-rose-600" />
+            <span>เรื่องด่วน</span>
+          </label>
         </div>
 
         <div v-if="Object.keys(incomingForm.errors).length" class="text-rose-600 text-xs space-y-1">
@@ -620,31 +647,28 @@ const closeDistribute = () => {
         </div>
 
         <div class="flex justify-end gap-2 pt-2 border-t">
-          <button @click="showIncomingModal = false" class="px-4 py-2 text-sm border rounded-lg hover:bg-slate-50">ยกเลิก</button>
-          <button class="px-4 py-2 text-sm bg-emerald-600 text-white rounded-lg hover:bg-emerald-700" :disabled="incomingForm.processing" @click="submitIncoming">
-            บันทึก
+          <button type="button" @click="showIncomingModal = false" class="px-4 py-2 text-sm border rounded-lg hover:bg-slate-50">ยกเลิก</button>
+          <button type="button" class="px-4 py-2 text-sm bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50" :disabled="incomingForm.processing" @click="submitIncoming">
+            {{ incomingForm.processing ? 'กำลังบันทึก...' : 'บันทึก' }}
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Department Modal -->
-    <div v-if="showDepartmentModal" class="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
+    <!-- Department Modal (Admin Only) -->
+    <div v-if="showDepartmentModal && role === 'admin'" class="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
       <div class="bg-white w-full max-w-sm rounded-2xl shadow-xl p-6 space-y-4">
-        <h2 class="text-lg font-bold text-slate-900">เพิ่มหน่วยงานต้นทาง</h2>
+        <h2 class="text-lg font-bold text-slate-900">เพิ่มหน่วยงาน</h2>
         <input v-model="departmentForm.name" placeholder="ชื่อหน่วยงาน" class="input" />
         <div v-if="departmentForm.errors.name" class="text-rose-600 text-xs">{{ departmentForm.errors.name }}</div>
         <div class="flex justify-end gap-2">
-          <button @click="showDepartmentModal = false" class="px-4 py-2 text-sm border rounded-lg">ยกเลิก</button>
-          <button class="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg" :disabled="departmentForm.processing" @click="submitDepartment">
+          <button type="button" @click="showDepartmentModal = false" class="px-4 py-2 text-sm border rounded-lg">ยกเลิก</button>
+          <button type="button" class="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg" :disabled="departmentForm.processing" @click="submitDepartment">
             บันทึก
           </button>
         </div>
       </div>
     </div>
-
-    <!-- Distribute Modal -->
-    <DistributeModal v-if="showDistributeModal && selectedDocument" :document="selectedDocument" :users="users" @close="closeDistribute" />
   </div>
 </template>
 

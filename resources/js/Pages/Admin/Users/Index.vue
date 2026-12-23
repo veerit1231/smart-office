@@ -1,5 +1,6 @@
 <script setup>
 import AppLayout from '@/Layouts/AppLayout.vue'
+import ConfirmModal from '@/Components/ConfirmModal.vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import {
@@ -23,6 +24,8 @@ const currentUser = computed(() => page.props.auth?.user)
 const search = ref('')
 const roleFilter = ref('')
 const statusFilter = ref('')
+const togglingUser = ref(null)
+const toggling = ref(false)
 
 const roleMeta = {
   admin: { label: 'ผู้ดูแลระบบ', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
@@ -37,21 +40,31 @@ const filteredUsers = computed(() => {
     const matchSearch =
       !q ||
       u.name?.toLowerCase().includes(q) ||
-      u.email?.toLowerCase().includes(q)
+      u.email?.toLowerCase().includes(q) ||
+      u.department?.name?.toLowerCase().includes(q)
     const matchRole = !roleFilter.value || u.role === roleFilter.value
     const matchStatus = !statusFilter.value || u.status === statusFilter.value
     return matchSearch && matchRole && matchStatus
   })
 })
 
-const toggleStatus = (user) => {
-  const action = user.status === 'active' ? 'ปิดการใช้งาน' : 'เปิดการใช้งาน'
-  if (!confirm(`ต้องการ${action}บัญชี "${user.name}" หรือไม่?`)) return
+const askToggleStatus = (user) => {
+  togglingUser.value = user
+}
 
+const confirmToggleStatus = () => {
+  if (!togglingUser.value || toggling.value) return
+  toggling.value = true
   router.patch(
-    route('admin.users.toggle-status', user.id),
+    route('admin.users.toggle-status', togglingUser.value.id),
     {},
-    { preserveScroll: true }
+    {
+      preserveScroll: true,
+      onFinish: () => {
+        toggling.value = false
+        togglingUser.value = null
+      },
+    }
   )
 }
 </script>
@@ -68,7 +81,7 @@ const toggleStatus = (user) => {
           <div>
             <h1 class="text-2xl font-bold text-slate-900">จัดการบุคลากร</h1>
             <p class="text-sm text-slate-500">
-              รายชื่อผู้ใช้งานทั้งหมด {{ users.length }} บัญชี · กำหนดสิทธิ์และเปิด/ปิดการใช้งาน
+              รายชื่อผู้ใช้งานทั้งหมด {{ users.length }} บัญชี · กำหนดหน่วยงาน สิทธิ์ และเปิด/ปิดการใช้งาน
             </p>
           </div>
         </div>
@@ -89,7 +102,7 @@ const toggleStatus = (user) => {
           <input
             v-model="search"
             type="text"
-            placeholder="ค้นหาชื่อ-สกุล หรืออีเมล..."
+            placeholder="ค้นหาชื่อ-สกุล อีเมล หรือหน่วยงาน..."
             class="w-full pl-10 pr-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           />
         </div>
@@ -123,6 +136,7 @@ const toggleStatus = (user) => {
               <tr>
                 <th class="px-5 py-3.5 text-left font-semibold">ชื่อ-สกุล</th>
                 <th class="px-5 py-3.5 text-left font-semibold">อีเมล</th>
+                <th class="px-5 py-3.5 text-left font-semibold">หน่วยงาน</th>
                 <th class="px-5 py-3.5 text-center font-semibold">สิทธิ์</th>
                 <th class="px-5 py-3.5 text-center font-semibold">สถานะ</th>
                 <th class="px-5 py-3.5 text-right font-semibold">จัดการ</th>
@@ -147,6 +161,10 @@ const toggleStatus = (user) => {
 
                 <td class="px-5 py-3.5 text-slate-600 font-mono text-xs">
                   {{ u.email }}
+                </td>
+
+                <td class="px-5 py-3.5 text-slate-600">
+                  {{ u.department?.name || '-' }}
                 </td>
 
                 <td class="px-5 py-3.5 text-center">
@@ -181,7 +199,7 @@ const toggleStatus = (user) => {
                   <button
                     v-if="currentUser?.id !== u.id"
                     type="button"
-                    @click="toggleStatus(u)"
+                    @click="askToggleStatus(u)"
                     class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg transition"
                     :class="u.status === 'active'
                       ? 'text-rose-600 bg-rose-50 hover:bg-rose-100'
@@ -194,7 +212,7 @@ const toggleStatus = (user) => {
               </tr>
 
               <tr v-if="filteredUsers.length === 0">
-                <td colspan="5" class="px-5 py-10 text-center text-slate-400">
+                <td colspan="6" class="px-5 py-10 text-center text-slate-400">
                   ไม่พบข้อมูลบุคลากรที่ตรงกับเงื่อนไข
                 </td>
               </tr>
@@ -203,5 +221,18 @@ const toggleStatus = (user) => {
         </div>
       </div>
     </div>
+
+    <ConfirmModal
+      :show="Boolean(togglingUser)"
+      :title="togglingUser?.status === 'active' ? 'ยืนยันการปิดการใช้งานบัญชี' : 'ยืนยันการเปิดการใช้งานบัญชี'"
+      :message="togglingUser
+        ? `ต้องการ${togglingUser.status === 'active' ? 'ปิดการใช้งาน' : 'เปิดการใช้งาน'}บัญชี &quot;${togglingUser.name}&quot; หรือไม่?`
+        : ''"
+      :confirm-text="togglingUser?.status === 'active' ? 'ปิดใช้งาน' : 'เปิดใช้งาน'"
+      :danger="togglingUser?.status === 'active'"
+      :loading="toggling"
+      @confirm="confirmToggleStatus"
+      @cancel="togglingUser = null"
+    />
   </AppLayout>
 </template>

@@ -1,5 +1,6 @@
 <script setup>
 import AppLayout from '@/Layouts/AppLayout.vue'
+import ConfirmModal from '@/Components/ConfirmModal.vue'
 import { router, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import {
@@ -29,29 +30,64 @@ const flashSuccess = computed(() => page.props.flash?.success)
 const flashError = computed(() => page.props.flash?.error)
 
 const running = ref(false)
+const confirmState = ref({
+  show: false,
+  title: '',
+  message: '',
+  confirmText: 'ยืนยัน',
+  danger: false,
+  action: null,
+})
 
-const runBackup = (onlyDb = false) => {
+const askBackup = (onlyDb = false) => {
   const label = onlyDb ? 'สำรองเฉพาะฐานข้อมูล' : 'สำรองข้อมูลทั้งหมด (ฐานข้อมูล + ไฟล์แนบ)'
-  if (!confirm(`ต้องการ${label}ตอนนี้หรือไม่?`)) return
-
-  running.value = true
-  router.post(
-    route('admin.backup.run'),
-    { only_db: onlyDb },
-    {
-      preserveState: false,
-      onFinish: () => (running.value = false),
-    }
-  )
+  confirmState.value = {
+    show: true,
+    title: onlyDb ? 'ยืนยันการสำรองฐานข้อมูล' : 'ยืนยันการสำรองข้อมูลทั้งหมด',
+    message: `ต้องการ${label}ตอนนี้หรือไม่?`,
+    confirmText: 'เริ่มสำรองข้อมูล',
+    danger: false,
+    action: () => {
+      running.value = true
+      router.post(
+        route('admin.backup.run'),
+        { only_db: onlyDb },
+        {
+          preserveState: false,
+          onFinish: () => {
+            running.value = false
+            confirmState.value.show = false
+          },
+        }
+      )
+    },
+  }
 }
 
-const deleteBackup = (fileName) => {
-  if (!confirm(`ต้องการลบไฟล์สำรองข้อมูล ${fileName} หรือไม่?`)) return
+const askDeleteBackup = (fileName) => {
+  confirmState.value = {
+    show: true,
+    title: 'ยืนยันการลบไฟล์สำรองข้อมูล',
+    message: `ต้องการลบไฟล์สำรองข้อมูล "${fileName}" ถาวรหรือไม่?`,
+    confirmText: 'ลบไฟล์',
+    danger: true,
+    action: () => {
+      running.value = true
+      router.delete(route('admin.backup.destroy'), {
+        data: { file: fileName },
+        preserveScroll: true,
+        onFinish: () => {
+          running.value = false
+          confirmState.value.show = false
+        },
+      })
+    },
+  }
+}
 
-  router.delete(route('admin.backup.destroy'), {
-    data: { file: fileName },
-    preserveScroll: true,
-  })
+const executeConfirm = () => {
+  if (running.value || !confirmState.value.action) return
+  confirmState.value.action()
 }
 </script>
 
@@ -74,7 +110,7 @@ const deleteBackup = (fileName) => {
           <button
             type="button"
             :disabled="running"
-            @click="runBackup(true)"
+            @click="askBackup(true)"
             class="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-medium rounded-xl hover:bg-slate-50 disabled:opacity-50 shadow-sm transition"
           >
             <Database class="w-4 h-4 text-sky-600" />
@@ -84,7 +120,7 @@ const deleteBackup = (fileName) => {
           <button
             type="button"
             :disabled="running"
-            @click="runBackup(false)"
+            @click="askBackup(false)"
             class="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white text-sm font-medium rounded-xl hover:bg-emerald-700 disabled:opacity-50 shadow-sm transition"
           >
             <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': running }" />
@@ -145,7 +181,7 @@ const deleteBackup = (fileName) => {
 
                   <button
                     type="button"
-                    @click="deleteBackup(b.name)"
+                    @click="askDeleteBackup(b.name)"
                     class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition"
                   >
                     <Trash2 class="w-3.5 h-3.5" />
@@ -164,5 +200,16 @@ const deleteBackup = (fileName) => {
         </div>
       </div>
     </div>
+
+    <ConfirmModal
+      :show="confirmState.show"
+      :title="confirmState.title"
+      :message="confirmState.message"
+      :confirm-text="confirmState.confirmText"
+      :danger="confirmState.danger"
+      :loading="running"
+      @confirm="executeConfirm"
+      @cancel="!running && (confirmState.show = false)"
+    />
   </AppLayout>
 </template>

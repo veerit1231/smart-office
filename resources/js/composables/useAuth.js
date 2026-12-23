@@ -5,11 +5,7 @@ export default function useAuth() {
   const page = usePage()
 
   const user = computed(() => page.props.auth?.user ?? null)
-
-  const isAdmin = computed(() => {
-    console.log('AUTH USER:', user.value)
-    return user.value?.role === 'admin'
-  })
+  const isAdmin = computed(() => user.value?.role === 'admin')
 
   return { user, isAdmin }
 }

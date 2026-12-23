@@ -1,7 +1,7 @@
 <script setup>
 import AppLayout from '@/Layouts/AppLayout.vue'
-import { useForm, Link } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { useForm, Link, usePage } from '@inertiajs/vue3'
+import { computed, ref } from 'vue'
 import { ArrowLeft, UserCog, Eye, EyeOff, Save } from 'lucide-vue-next'
 
 const props = defineProps({
@@ -10,8 +10,14 @@ const props = defineProps({
     type: Array,
     default: () => ['user', 'clerk', 'director', 'admin'],
   },
+  departments: {
+    type: Array,
+    default: () => [],
+  },
 })
 
+const page = usePage()
+const isSelf = computed(() => page.props.auth?.user?.id === props.user.id)
 const showPassword = ref(false)
 
 const roleLabels = {
@@ -25,6 +31,7 @@ const form = useForm({
   name: props.user.name,
   email: props.user.email,
   role: props.user.role,
+  department_id: props.user.department_id ?? '',
   status: props.user.status,
   password: '',
   password_confirmation: '',
@@ -58,7 +65,7 @@ const submit = () => {
           </div>
           <div>
             <h1 class="text-lg font-bold text-slate-900">แก้ไขข้อมูลบุคลากร</h1>
-            <p class="text-xs text-slate-500">ปรับปรุงชื่อ สิทธิ์การใช้งาน สถานะ หรือรีเซ็ตรหัสผ่าน</p>
+            <p class="text-xs text-slate-500">ปรับปรุงชื่อ หน่วยงาน สิทธิ์การใช้งาน สถานะ หรือรีเซ็ตรหัสผ่าน</p>
           </div>
         </div>
 
@@ -84,17 +91,33 @@ const submit = () => {
             <p v-if="form.errors.email" class="text-xs text-rose-600 mt-1">{{ form.errors.email }}</p>
           </div>
 
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1.5">หน่วยงาน / กลุ่มงาน</label>
+            <select
+              v-model="form.department_id"
+              class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            >
+              <option value="">-- ไม่ระบุหน่วยงาน --</option>
+              <option v-for="dept in departments" :key="dept.id" :value="dept.id">
+                {{ dept.name }}
+              </option>
+            </select>
+            <p v-if="form.errors.department_id" class="text-xs text-rose-600 mt-1">{{ form.errors.department_id }}</p>
+          </div>
+
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label class="block text-sm font-medium text-slate-700 mb-1.5">สิทธิ์การใช้งาน</label>
               <select
                 v-model="form.role"
-                class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                :disabled="isSelf"
+                class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
               >
                 <option v-for="role in roles" :key="role" :value="role">
                   {{ roleLabels[role] ?? role }}
                 </option>
               </select>
+              <p v-if="isSelf" class="text-[11px] text-slate-400 mt-1">ไม่สามารถเปลี่ยนสิทธิ์ของบัญชีตนเองได้</p>
               <p v-if="form.errors.role" class="text-xs text-rose-600 mt-1">{{ form.errors.role }}</p>
             </div>
 
@@ -102,11 +125,13 @@ const submit = () => {
               <label class="block text-sm font-medium text-slate-700 mb-1.5">สถานะผู้ใช้งาน</label>
               <select
                 v-model="form.status"
-                class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                :disabled="isSelf"
+                class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
               >
                 <option value="active">ใช้งาน</option>
                 <option value="inactive">ปิดการใช้งาน</option>
               </select>
+              <p v-if="isSelf" class="text-[11px] text-slate-400 mt-1">ไม่สามารถปิดบัญชีของตนเองได้</p>
               <p v-if="form.errors.status" class="text-xs text-rose-600 mt-1">{{ form.errors.status }}</p>
             </div>
           </div>
@@ -125,7 +150,7 @@ const submit = () => {
                     v-model="form.password"
                     :type="showPassword ? 'text' : 'password'"
                     autocomplete="new-password"
-                    placeholder="อย่างน้อย 6 ตัวอักษร"
+                    placeholder="อย่างน้อย 8 ตัวอักษร"
                     class="w-full pl-3.5 pr-10 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                   />
                   <button

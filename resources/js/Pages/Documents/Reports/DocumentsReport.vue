@@ -3,11 +3,11 @@ import AppLayout from '@/Layouts/AppLayout.vue'
 import ReportFilter from './Partials/ReportFilter.vue'
 import ReportSummary from './Partials/ReportSummary.vue'
 import ReportTable from './Partials/ReportTable.vue'
-import dayjs from 'dayjs'
+import { computed } from 'vue'
 import { BarChart3, Download, Printer } from 'lucide-vue-next'
 
 const props = defineProps({
-  documents: Array,
+  documents: Object,
   summary: Object,
   filters: Object,
   statuses: Object,
@@ -24,35 +24,12 @@ const statusLabels = {
   cancelled: 'ยกเลิก',
 }
 
-const exportCsv = () => {
-  const headers = ['เลขที่เอกสาร', 'เรื่อง', 'ประเภท', 'กลุ่มงาน', 'ผู้สร้าง', 'สถานะ', 'วันที่']
-  const rows = (props.documents || []).map((doc) => {
-    const d = dayjs(doc.document_date || doc.created_at)
-    const thaiDate = d.isValid() ? `${d.format('DD/MM')}/${d.year() + 543}` : '-'
-    return [
-      doc.doc_no || 'รอออกเลข',
-      doc.title || '',
-      doc.type === 'incoming' ? 'รับนอก' : 'ภายใน',
-      doc.department?.name || '-',
-      doc.creator?.name || '-',
-      statusLabels[doc.status] || doc.status,
-      thaiDate,
-    ]
-  })
-
-  const escapeCsv = (val) => `"${String(val).replace(/"/g, '""')}"`
-  const csvContent =
-    '\uFEFF' +
-    [headers, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\n')
-
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `ทะเบียนเอกสาร_${dayjs().format('YYYY-MM-DD')}.csv`
-  link.click()
-  URL.revokeObjectURL(url)
-}
+const exportUrl = computed(() => {
+  const cleanFilters = Object.fromEntries(
+    Object.entries(props.filters || {}).filter(([, val]) => val !== null && val !== undefined && val !== '')
+  )
+  return route('reports.documents.export', cleanFilters)
+})
 
 const printPage = () => {
   window.print()
@@ -75,14 +52,13 @@ const printPage = () => {
         </div>
 
         <div class="flex items-center gap-2.5 print:hidden">
-          <button
-            type="button"
-            @click="exportCsv"
+          <a
+            :href="exportUrl"
             class="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white text-sm font-medium rounded-xl hover:bg-emerald-700 shadow-sm transition"
           >
             <Download class="w-4 h-4" />
             Export Excel (.csv)
-          </button>
+          </a>
 
           <button
             type="button"

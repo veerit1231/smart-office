@@ -13,7 +13,17 @@ import {
   Building2,
   HardDriveDownload,
   ShieldCheck,
+  X,
 } from 'lucide-vue-next'
+
+defineProps({
+  open: {
+    type: Boolean,
+    default: false,
+  },
+})
+
+const emit = defineEmits(['close'])
 
 const { user, isAdmin } = useAuth()
 const page = usePage()
@@ -26,15 +36,30 @@ const pendingCount = computed(() => page.props.pendingCount ?? 0)
 const currentUrl = computed(() => page.url)
 
 const isActive = (prefix) => currentUrl.value.startsWith(prefix)
+
+const handleBrandClick = () => {
+  emit('close')
+  router.visit(route('dashboard'))
+}
 </script>
 
 <template>
-  <aside class="w-64 bg-slate-900 text-slate-300 min-h-screen flex flex-col border-r border-slate-800 shrink-0">
+  <!-- Mobile Backdrop -->
+  <div
+    v-if="open"
+    @click="emit('close')"
+    class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 lg:hidden print:hidden"
+  />
+
+  <aside
+    class="fixed inset-y-0 left-0 z-50 w-64 bg-slate-900 text-slate-300 min-h-screen flex flex-col border-r border-slate-800 shrink-0 transform transition-transform duration-200 ease-out lg:static lg:translate-x-0 print:hidden"
+    :class="open ? 'translate-x-0' : '-translate-x-full'"
+  >
     <!-- Brand -->
-    <div class="h-16 px-5 flex items-center border-b border-slate-800">
+    <div class="h-16 px-5 flex items-center justify-between border-b border-slate-800">
       <button
         type="button"
-        @click="router.visit(route('documents.index'))"
+        @click="handleBrandClick"
         class="flex items-center gap-3 text-left hover:opacity-90 focus:outline-none"
       >
         <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm">
@@ -44,6 +69,15 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
           <div class="font-bold text-base text-white leading-tight">Smart Office</div>
           <div class="text-[11px] text-slate-400">@StsTak</div>
         </div>
+      </button>
+
+      <button
+        type="button"
+        @click="emit('close')"
+        class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 lg:hidden"
+        aria-label="ปิดเมนู"
+      >
+        <X class="w-5 h-5" />
       </button>
     </div>
 
@@ -58,6 +92,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
           <li>
             <Link
               :href="route('dashboard')"
+              @click="emit('close')"
               class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
               :class="isActive('/dashboard')
                 ? 'bg-indigo-600/20 text-indigo-300 font-medium'
@@ -71,6 +106,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
           <li>
             <Link
               :href="route('documents.index')"
+              @click="emit('close')"
               class="flex items-center justify-between px-3 py-2.5 rounded-lg transition"
               :class="isActive('/documents/index') || currentUrl === '/documents'
                 ? 'bg-indigo-600/20 text-indigo-300 font-medium'
@@ -92,6 +128,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
           <li v-if="isUser">
             <Link
               :href="route('documents.create')"
+              @click="emit('close')"
               class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
               :class="isActive('/documents/create')
                 ? 'bg-indigo-600/20 text-indigo-300 font-medium'
@@ -105,6 +142,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
           <li v-if="isClerk">
             <Link
               :href="route('documents.incoming.index')"
+              @click="emit('close')"
               class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
               :class="isActive('/documents/incoming')
                 ? 'bg-indigo-600/20 text-indigo-300 font-medium'
@@ -118,6 +156,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
           <li>
             <Link
               :href="route('reports.documents')"
+              @click="emit('close')"
               class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
               :class="isActive('/reports/documents')
                 ? 'bg-indigo-600/20 text-indigo-300 font-medium'
@@ -139,6 +178,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
           <li v-if="isAdmin">
             <Link
               :href="route('admin.users.index')"
+              @click="emit('close')"
               class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
               :class="isActive('/admin/users')
                 ? 'bg-indigo-600/20 text-indigo-300 font-medium'
@@ -152,6 +192,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
           <li v-if="isAdmin">
             <Link
               :href="route('departments.index')"
+              @click="emit('close')"
               class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
               :class="isActive('/departments')
                 ? 'bg-indigo-600/20 text-indigo-300 font-medium'
@@ -165,6 +206,7 @@ const isActive = (prefix) => currentUrl.value.startsWith(prefix)
           <li v-if="canBackup">
             <Link
               :href="route('admin.backup.index')"
+              @click="emit('close')"
               class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition"
               :class="isActive('/admin/backup')
                 ? 'bg-indigo-600/20 text-indigo-300 font-medium'

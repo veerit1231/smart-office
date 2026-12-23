@@ -6,6 +6,10 @@ import { ArrowLeft, UserPlus, Eye, EyeOff, Save } from 'lucide-vue-next'
 
 const props = defineProps({
   roles: Array,
+  departments: {
+    type: Array,
+    default: () => [],
+  },
 })
 
 const roles = computed(() => props.roles || ['user', 'clerk', 'director', 'admin'])
@@ -24,6 +28,7 @@ const form = useForm({
   password: '',
   password_confirmation: '',
   role: 'user',
+  department_id: '',
 })
 
 const submit = () => {
@@ -54,7 +59,7 @@ const submit = () => {
           </div>
           <div>
             <h1 class="text-lg font-bold text-slate-900">เพิ่มผู้ใช้งานใหม่</h1>
-            <p class="text-xs text-slate-500">กำหนดข้อมูลบุคลากรและสิทธิ์การเข้าถึงระบบ</p>
+            <p class="text-xs text-slate-500">กำหนดข้อมูลบุคลากร หน่วยงาน และสิทธิ์การเข้าถึงระบบ</p>
           </div>
         </div>
 
@@ -89,7 +94,7 @@ const submit = () => {
                 <input
                   v-model="form.password"
                   :type="showPassword ? 'text' : 'password'"
-                  placeholder="อย่างน้อย 6 ตัวอักษร"
+                  placeholder="อย่างน้อย 8 ตัวอักษร"
                   class="w-full pl-3.5 pr-10 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
                 <button
@@ -118,18 +123,34 @@ const submit = () => {
             </div>
           </div>
 
-          <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1.5">สิทธิ์การใช้งาน</label>
-            <select
-              v-model="form.role"
-              class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-            >
-              <option value="">-- เลือกสิทธิ์ --</option>
-              <option v-for="role in roles" :key="role" :value="role">
-                {{ roleLabels[role] ?? role }}
-              </option>
-            </select>
-            <p v-if="form.errors.role" class="text-xs text-rose-600 mt-1">{{ form.errors.role }}</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5">สิทธิ์การใช้งาน</label>
+              <select
+                v-model="form.role"
+                class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              >
+                <option value="">-- เลือกสิทธิ์ --</option>
+                <option v-for="role in roles" :key="role" :value="role">
+                  {{ roleLabels[role] ?? role }}
+                </option>
+              </select>
+              <p v-if="form.errors.role" class="text-xs text-rose-600 mt-1">{{ form.errors.role }}</p>
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5">หน่วยงาน / กลุ่มงาน</label>
+              <select
+                v-model="form.department_id"
+                class="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              >
+                <option value="">-- ไม่ระบุหน่วยงาน --</option>
+                <option v-for="dept in departments" :key="dept.id" :value="dept.id">
+                  {{ dept.name }}
+                </option>
+              </select>
+              <p v-if="form.errors.department_id" class="text-xs text-rose-600 mt-1">{{ form.errors.department_id }}</p>
+            </div>
           </div>
 
           <div class="flex justify-end gap-2.5 pt-4 border-t border-slate-100">

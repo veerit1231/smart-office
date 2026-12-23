@@ -1,12 +1,21 @@
 <script setup>
 import StatusBadge from '@/Components/StatusBadge.vue'
-import { Link } from '@inertiajs/vue3'
+import { Link, router } from '@inertiajs/vue3'
+import { computed } from 'vue'
 import dayjs from 'dayjs'
 import { ExternalLink } from 'lucide-vue-next'
 
-defineProps({
-  documents: Array,
+const props = defineProps({
+  documents: [Array, Object],
 })
+
+const rows = computed(() =>
+  Array.isArray(props.documents) ? props.documents : (props.documents?.data || [])
+)
+
+const links = computed(() =>
+  Array.isArray(props.documents) ? [] : (props.documents?.links || [])
+)
 
 const formatThaiDate = (dateStr) => {
   if (!dateStr) return '-'
@@ -34,7 +43,7 @@ const formatThaiDate = (dateStr) => {
 
         <tbody class="divide-y divide-slate-100">
           <tr
-            v-for="doc in documents"
+            v-for="doc in rows"
             :key="doc.id"
             class="hover:bg-slate-50/80 transition"
           >
@@ -86,13 +95,39 @@ const formatThaiDate = (dateStr) => {
             </td>
           </tr>
 
-          <tr v-if="!documents || documents.length === 0">
+          <tr v-if="rows.length === 0">
             <td colspan="7" class="px-4 py-10 text-center text-slate-400">
               ไม่พบข้อมูลเอกสารตามเงื่อนไขที่เลือก
             </td>
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Pagination -->
+    <div
+      v-if="links.length > 3"
+      class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-3 text-xs text-slate-500 print:hidden"
+    >
+      <span>
+        แสดง {{ documents.from ?? 0 }}–{{ documents.to ?? 0 }} จาก {{ documents.total ?? 0 }} รายการ
+      </span>
+
+      <div class="flex gap-1 flex-wrap">
+        <button
+          v-for="link in links"
+          :key="link.label"
+          v-html="link.label"
+          :disabled="!link.url"
+          class="px-3 py-1.5 rounded-lg border text-xs font-medium transition"
+          :class="{
+            'bg-indigo-600 text-white border-indigo-600': link.active,
+            'bg-white text-slate-600 border-slate-200 hover:bg-slate-100': !link.active && link.url,
+            'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed': !link.url,
+          }"
+          @click="link.url && router.visit(link.url, { preserveState: true })"
+        />
+      </div>
     </div>
   </div>
 </template>

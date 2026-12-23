@@ -19,7 +19,18 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         return array_merge(parent::share($request), [
-            'user' => fn () => $request->user(),
+            'auth' => function () use ($request) {
+                $user = $request->user();
+                if (! $user) {
+                    return null;
+                }
+
+                return [
+                    'user'    => $user->only(['id', 'name', 'email', 'role', 'department_id', 'status']),
+                    'role'    => $user->role,
+                    'isAdmin' => $user->role === 'admin',
+                ];
+            },
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error'   => fn () => $request->session()->get('error'),
@@ -31,9 +42,11 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 return match ($user->role) {
-                    'user' => Document::where('created_by', $user->id)
-                        ->whereIn('status', [DocumentStatus::DRAFT, DocumentStatus::REJECTED])
-                        ->count(),
+                    'user' => Document::where(function ($q) use ($user) {
+                        $q->where(fn ($sub) => $sub->where('created_by', $user->id)
+                            ->whereIn('status', [DocumentStatus::DRAFT, DocumentStatus::REJECTED]))
+                          ->orWhereHas('distributions', fn ($d) => $d->where('user_id', $user->id)->where('is_read', false));
+                    })->count(),
                     'clerk' => Document::whereIn('status', [
                         DocumentStatus::RECEIVED,
                         DocumentStatus::APPROVED,
@@ -46,6 +59,9 @@ class HandleInertiaRequests extends Middleware
                     default => 0,
                 };
             },
+            'unreadNotificationsCount' => fn () => $request->user()
+                ? $request->user()->unreadNotifications()->count()
+                : 0,
             'notifications' => fn () => $request->user()
                 ? $request->user()
                     ->notifications()

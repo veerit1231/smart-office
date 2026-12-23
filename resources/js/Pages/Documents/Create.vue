@@ -1,5 +1,6 @@
 <script setup>
 import AppLayout from '@/Layouts/AppLayout.vue'
+import useAuth from '@/composables/useAuth'
 import { Link, useForm } from '@inertiajs/vue3'
 import dayjs from 'dayjs'
 import {
@@ -18,12 +19,22 @@ const props = defineProps({
     type: Array,
     required: true,
   },
+  today: {
+    type: String,
+    default: '',
+  },
 })
+
+const { user } = useAuth()
+
+const defaultDepartmentId = props.departments.some((d) => d.id === user.value?.department_id)
+  ? user.value.department_id
+  : ''
 
 const form = useForm({
   title: '',
-  department_id: '',
-  document_date: new Date().toISOString().slice(0, 10),
+  department_id: defaultDepartmentId,
+  document_date: props.today || dayjs().format('YYYY-MM-DD'),
   file: null,
   urgent: false,
   remark: '',

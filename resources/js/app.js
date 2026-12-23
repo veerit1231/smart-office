@@ -5,21 +5,15 @@ import { createInertiaApp } from '@inertiajs/vue3'
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers'
 import { ZiggyVue } from '../../vendor/tightenco/ziggy'
 
-import AppLayout from '@/Layouts/AppLayout.vue'
-
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel'
+const appName = import.meta.env.VITE_APP_NAME || 'Smart Office'
 
 createInertiaApp({
-  title: (title) => `${title} - ${appName}`,
+  title: (title) => (title ? `${title} - ${appName}` : appName),
 
   resolve: (name) =>
     resolvePageComponent(
       `./Pages/${name}.vue`,
-      import.meta.glob('./Pages/**/*.vue'),
-      (page) => {
-        page.default.layout ??= AppLayout
-        return page
-      }
+      import.meta.glob('./Pages/**/*.vue')
     ),
 
   setup({ el, App, props, plugin }) {
@@ -30,6 +24,6 @@ createInertiaApp({
   },
 
   progress: {
-    color: '#4B5563',
+    color: '#4F46E5',
   },
 })

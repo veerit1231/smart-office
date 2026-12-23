@@ -4,6 +4,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/vue3'
 import StatusBadge from '@/Components/StatusBadge.vue'
 import WorkflowActions from '@/Components/WorkflowActions.vue'
 import DistributeModal from '@/Components/DistributeModal.vue'
+import ConfirmModal from '@/Components/ConfirmModal.vue'
 import AppLayout from '@/Layouts/AppLayout.vue'
 import {
   FileText,
@@ -35,8 +36,17 @@ const props = defineProps({
 })
 
 const page = usePage()
-const user = page.props.auth.user
+const user = computed(() => page.props.auth?.user)
 const showDistributeModal = ref(false)
+const confirmState = ref({
+  show: false,
+  title: '',
+  message: '',
+  confirmText: 'ยืนยัน',
+  danger: false,
+  loading: false,
+  onConfirm: null,
+})
 
 const attachmentForm = useForm({
   file: null,
@@ -44,12 +54,12 @@ const attachmentForm = useForm({
 
 const canSubmitOrResubmit = computed(() => {
   if (!['draft', 'rejected'].includes(props.document.status)) return false
-  if (user.role === 'admin') return true
-  return props.document.created_by === user.id
+  if (user.value?.role === 'admin') return true
+  return props.document.created_by === user.value?.id
 })
 
 const myDistribution = computed(() =>
-  (props.document.distributions || []).find((d) => d.user_id === user.id)
+  (props.document.distributions || []).find((d) => d.user_id === user.value?.id)
 )
 
 /* =======================
@@ -71,17 +81,50 @@ const currentStepIndex = computed(() => {
 })
 
 /* =======================
-   Actions
+   Confirm Helper & Actions
 ======================= */
+const openConfirm = ({ title, message, confirmText = 'ยืนยัน', danger = false, onConfirm }) => {
+  confirmState.value = {
+    show: true,
+    title,
+    message,
+    confirmText,
+    danger,
+    loading: false,
+    onConfirm,
+  }
+}
+
+const closeConfirm = () => {
+  if (!confirmState.value.loading) {
+    confirmState.value.show = false
+  }
+}
+
+const runConfirm = () => {
+  if (!confirmState.value.onConfirm || confirmState.value.loading) return
+  confirmState.value.loading = true
+  confirmState.value.onConfirm(() => {
+    confirmState.value.loading = false
+    confirmState.value.show = false
+  })
+}
+
 const submitDraft = () => {
-  const msg = props.document.status === 'rejected'
-    ? 'ต้องการส่งเอกสารที่แก้ไขแล้วกลับเข้าสู่ระบบหรือไม่?'
-    : 'เมื่อส่งเอกสารแล้วจะไม่สามารถแก้ไขได้ ต้องการส่งหรือไม่?'
-
-  if (!confirm(msg)) return
-
-  router.post(route('documents.submit-user', props.document.id), {}, {
-    preserveScroll: true,
+  const isRejected = props.document.status === 'rejected'
+  openConfirm({
+    title: isRejected ? 'ยืนยันการส่งเอกสารใหม่' : 'ยืนยันการส่งเอกสารถึงธุรการ',
+    message: isRejected
+      ? 'ต้องการส่งเอกสารที่แก้ไขแล้วกลับเข้าสู่ระบบหรือไม่?'
+      : 'เมื่อส่งเอกสารแล้วจะไม่สามารถแก้ไขได้ ต้องการส่งถึงธุรการใช่หรือไม่?',
+    confirmText: isRejected ? 'ส่งเอกสารใหม่' : 'ส่งเอกสาร',
+    danger: false,
+    onConfirm: (done) => {
+      router.post(route('documents.submit-user', props.document.id), {}, {
+        preserveScroll: true,
+        onFinish: done,
+      })
+    },
   })
 }
 
@@ -95,14 +138,31 @@ const uploadAttachment = () => {
 }
 
 const deleteDraft = () => {
-  if (!confirm('ต้องการลบเอกสารร่างนี้ถาวรหรือไม่?')) return
-  router.delete(route('documents.destroy', props.document.id))
+  openConfirm({
+    title: 'ยืนยันการลบเอกสารร่าง',
+    message: 'ต้องการลบเอกสารร่างนี้ถาวรหรือไม่? การลบไม่สามารถย้อนกลับได้',
+    confirmText: 'ลบเอกสารร่าง',
+    danger: true,
+    onConfirm: (done) => {
+      router.delete(route('documents.destroy', props.document.id), {
+        onFinish: done,
+      })
+    },
+  })
 }
 
 const deleteAttachment = (attId) => {
-  if (!confirm('ต้องการลบไฟล์แนบนี้หรือไม่?')) return
-  router.delete(route('documents.attachments.destroy', [props.document.id, attId]), {
-    preserveScroll: true,
+  openConfirm({
+    title: 'ยืนยันการลบไฟล์แนบ',
+    message: 'ต้องการลบไฟล์แนบนี้ออกจากเอกสารหรือไม่?',
+    confirmText: 'ลบไฟล์แนบ',
+    danger: true,
+    onConfirm: (done) => {
+      router.delete(route('documents.attachments.destroy', [props.document.id, attId]), {
+        preserveScroll: true,
+        onFinish: done,
+      })
+    },
   })
 }
 
@@ -376,6 +436,7 @@ const actionLabelMap = {
 
         <button
           v-if="canSubmitOrResubmit"
+          type="button"
           class="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition"
           @click="submitDraft"
         >
@@ -465,6 +526,17 @@ const actionLabelMap = {
       :document="document"
       :users="users"
       @close="showDistributeModal = false"
+    />
+
+    <ConfirmModal
+      :show="confirmState.show"
+      :title="confirmState.title"
+      :message="confirmState.message"
+      :confirm-text="confirmState.confirmText"
+      :danger="confirmState.danger"
+      :loading="confirmState.loading"
+      @confirm="runConfirm"
+      @cancel="closeConfirm"
     />
   </AppLayout>
 </template>

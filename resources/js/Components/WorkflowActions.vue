@@ -11,31 +11,32 @@ const props = defineProps({
 })
 
 const page = usePage()
-const user = page.props.auth.user
+const user = computed(() => page.props.auth?.user)
 
 const remark = ref('')
 const signedFile = ref(null)
 const loading = ref(false)
 const pendingAction = ref(null)
+const remarkError = ref('')
 
 const canSendToDirector = computed(() =>
-  props.document.status === 'received' &&
-  ['clerk', 'admin'].includes(user.role)
+  ['received', 'rejected'].includes(props.document.status) &&
+  ['clerk', 'admin'].includes(user.value?.role)
 )
 
 const canApprove = computed(() =>
   props.document.status === 'waiting_director' &&
-  ['director', 'admin'].includes(user.role)
+  ['director', 'admin'].includes(user.value?.role)
 )
 
 const canReject = computed(() =>
   props.document.status === 'waiting_director' &&
-  ['director', 'admin'].includes(user.role)
+  ['director', 'admin'].includes(user.value?.role)
 )
 
 const canDistribute = computed(() =>
   ['approved', 'distributed'].includes(props.document.status) &&
-  ['clerk', 'admin'].includes(user.role)
+  ['clerk', 'admin'].includes(user.value?.role)
 )
 
 const modalConfig = computed(() => {
@@ -79,13 +80,12 @@ const modalConfig = computed(() => {
 
 const askConfirm = (type) => {
   if (loading.value) return
+  remarkError.value = ''
 
   if ((type === 'reject' || type === 'cancel') && !remark.value.trim()) {
-    alert(
-      type === 'cancel'
-        ? 'กรุณากรอกเหตุผลการยกเลิกเอกสาร / ยกเลิกเลข'
-        : 'กรุณากรอกเหตุผลการตีกลับเอกสาร'
-    )
+    remarkError.value = type === 'cancel'
+      ? 'กรุณากรอกเหตุผลการยกเลิกเอกสาร / ยกเลิกเลข'
+      : 'กรุณากรอกเหตุผลการตีกลับเอกสาร'
     return
   }
 
@@ -141,11 +141,17 @@ const executeAction = () => {
       การดำเนินการ
     </h3>
 
-    <textarea
-      v-model="remark"
-      class="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-      placeholder="หมายเหตุ / คำสั่งเกษียนหนังสือ (จำเป็นเมื่อตีกลับหรือยกเลิก)"
-    />
+    <div>
+      <textarea
+        v-model="remark"
+        @input="remarkError = ''"
+        class="w-full border border-slate-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+        placeholder="หมายเหตุ / คำสั่งเกษียนหนังสือ (จำเป็นเมื่อตีกลับหรือยกเลิก)"
+      />
+      <p v-if="remarkError" class="text-xs text-rose-600 mt-1">
+        {{ remarkError }}
+      </p>
+    </div>
 
     <div v-if="canApprove" class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
       <label class="font-medium text-slate-700">แนบไฟล์ฉบับลงนาม (PDF ถ้ามี):</label>
@@ -160,15 +166,17 @@ const executeAction = () => {
     <div class="flex gap-2 flex-wrap">
       <button
         v-if="canSendToDirector"
+        type="button"
         class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg transition"
         :disabled="loading"
         @click="askConfirm('send')"
       >
-        เสนอผู้บริหาร
+        {{ props.document.status === 'rejected' ? 'เสนอผู้บริหารอีกครั้ง' : 'เสนอผู้บริหาร' }}
       </button>
 
       <button
         v-if="canApprove"
+        type="button"
         class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition"
         :disabled="loading"
         @click="askConfirm('approve')"
@@ -178,8 +186,9 @@ const executeAction = () => {
 
       <button
         v-if="canReject"
+        type="button"
         class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition"
-        :disabled="!remark.trim() || loading"
+        :disabled="loading"
         @click="askConfirm('reject')"
       >
         ตีกลับ
@@ -187,6 +196,7 @@ const executeAction = () => {
 
       <button
         v-if="canDistribute"
+        type="button"
         class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg transition"
         :disabled="loading"
         @click="emit('open-distribute')"
@@ -196,6 +206,7 @@ const executeAction = () => {
 
       <button
         v-if="props.canCancel"
+        type="button"
         class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium rounded-lg transition"
         :disabled="loading"
         @click="askConfirm('cancel')"
