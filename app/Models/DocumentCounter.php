@@ -15,29 +15,26 @@ class DocumentCounter extends Model
 
     /**
      * ออกเลขหนังสือถัดไป โดยแยกตามประเภท (internal | incoming) และปีปฏิทิน (พ.ศ.)
-     * เมื่อขึ้นปีใหม่ ระบบจะสร้างแถวปีใหม่และเริ่มนับ 001 อัตโนมัติ
+     * เมื่อขึ้นปีใหม่ ระบบจะสร้างแถวปีใหม่และเริ่มนับ 001 อัตโนมัติแบบปลอดภัยจาก Race Condition
      */
-    public static function nextNumber(string $type = 'internal'): array
+    public static function nextNumber(string $type = 'internal', ?int $thaiYear = null): array
     {
-        $thaiYear = now()->year + 543;
+        $thaiYear ??= now()->year + 543;
 
         return DB::transaction(function () use ($thaiYear, $type) {
+            // ใช้ insertOrIgnore เพื่อป้องกัน race condition กรณีสร้างแถวแรกของปีพร้อมกัน 2 request
+            DB::table('document_counters')->insertOrIgnore([
+                'year'        => $thaiYear,
+                'type'        => $type,
+                'last_number' => 0,
+                'created_at'  => now(),
+                'updated_at'  => now(),
+            ]);
+
             $counter = self::where('year', $thaiYear)
                 ->where('type', $type)
                 ->lockForUpdate()
-                ->first();
-
-            if (! $counter) {
-                $counter = self::create([
-                    'year'        => $thaiYear,
-                    'type'        => $type,
-                    'last_number' => 0,
-                ]);
-
-                $counter = self::where('id', $counter->id)
-                    ->lockForUpdate()
-                    ->first();
-            }
+                ->firstOrFail();
 
             $counter->increment('last_number');
             $num = str_pad((string) $counter->last_number, 3, '0', STR_PAD_LEFT);

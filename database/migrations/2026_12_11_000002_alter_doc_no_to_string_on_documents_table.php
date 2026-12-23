@@ -7,11 +7,15 @@ return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement('ALTER TABLE documents MODIFY doc_no VARCHAR(50) NULL');
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('ALTER TABLE documents MODIFY doc_no VARCHAR(50) NULL');
+        }
     }
 
     public function down(): void
     {
-        DB::statement('ALTER TABLE documents MODIFY doc_no INT NULL');
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('ALTER TABLE documents MODIFY doc_no INT NULL');
+        }
     }
 };
