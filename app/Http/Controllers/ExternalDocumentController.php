@@ -3,30 +3,52 @@
 namespace App\Http\Controllers;
 
 use App\Constants\DocumentStatus;
+use App\Models\Department;
 use App\Models\Document;
 use App\Models\DocumentLog;
-use App\Models\Department;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 
 class ExternalDocumentController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         abort_unless(in_array(Auth::user()->role, ['clerk', 'admin'], true), 403);
 
-        $documents = Document::where('type', 'incoming')
-            ->with('department')
-            ->latest()
-            ->paginate(10);
+        $query = Document::where('type', 'incoming')
+            ->with(['department:id,name', 'creator:id,name']);
 
-        $departments = Department::orderBy('name')
-            ->get(['id', 'name']);
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('title', 'like', "%{$search}%")
+                  ->orWhere('doc_no', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        if ($request->filled('department')) {
+            $query->where('department_id', $request->department);
+        }
+
+        $documents = $query
+            ->latest()
+            ->paginate(15)
+            ->withQueryString();
 
         return Inertia::render('Documents/Incoming/Index', [
             'documents'   => $documents,
-            'departments' => $departments,
+            'departments' => Department::orderBy('name')->get(['id', 'name']),
+            'statuses'    => Document::STATUS_LABELS,
+            'filters'     => [
+                'search'     => $request->input('search', ''),
+                'status'     => $request->input('status', ''),
+                'department' => $request->input('department', ''),
+            ],
         ]);
     }
 
@@ -35,7 +57,8 @@ class ExternalDocumentController extends Controller
         abort_unless(in_array(Auth::user()->role, ['clerk', 'admin'], true), 403);
 
         return Inertia::render('Documents/ExternalCreate', [
-            'departments' => Department::orderBy('name')->get(['id', 'name']),
+            'departments' => Department::active()->orderBy('name')->get(['id', 'name']),
+            'today'       => now()->toDateString(),
         ]);
     }
 
@@ -54,7 +77,6 @@ class ExternalDocumentController extends Controller
             'notify_to'     => 'nullable|string|max:255',
             'remark'        => 'nullable|string|max:500',
             'urgent'        => 'boolean',
-            'use_esign'     => 'boolean',
         ]);
 
         $path = $request->file('file')->store(
@@ -74,15 +96,15 @@ class ExternalDocumentController extends Controller
             'created_by'    => Auth::id(),
             'department_id' => $data['department_id'],
             'document_date' => $data['doc_date'],
+            'submitted_at'  => now(),
             'file_path'     => $path,
-            'meta' => [
+            'meta'          => [
                 'doc_date'      => $data['doc_date'],
                 'received_date' => $data['received_date'],
                 'purpose'       => $data['purpose'],
                 'notify_to'     => $data['notify_to'] ?? null,
                 'remark'        => $data['remark'] ?? null,
-                'urgent'        => $data['urgent'] ?? false,
-                'use_esign'     => $data['use_esign'] ?? true,
+                'urgent'        => $request->boolean('urgent'),
             ],
         ]);
 

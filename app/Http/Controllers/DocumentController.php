@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Constants\DocumentStatus;
-use App\Models\Document;
 use App\Models\Department;
+use App\Models\Document;
 use App\Models\User;
 use App\Notifications\DocumentWorkflowNotification;
 use Illuminate\Http\Request;
@@ -18,24 +18,15 @@ class DocumentController extends Controller
     {
         $user = auth()->user();
 
-        $query = Document::query()
-            ->with([
-                'department',
-                'creator:id,name',
-            ])
-            ->withCount('attachments');
+        $baseScope = Document::query();
 
         if ($user->role === 'user') {
-            if ($request->boolean('mine')) {
-                $query->where('created_by', $user->id);
-            } else {
-                $query->where(function ($q) use ($user) {
-                    $q->where('created_by', $user->id)
-                      ->orWhereHas('distributions', fn ($d) => $d->where('user_id', $user->id));
-                });
-            }
+            $baseScope->where(function ($q) use ($user) {
+                $q->where('created_by', $user->id)
+                  ->orWhereHas('distributions', fn ($d) => $d->where('user_id', $user->id));
+            });
         } elseif ($user->role === 'clerk') {
-            $query->whereIn('status', [
+            $baseScope->whereIn('status', [
                 DocumentStatus::RECEIVED,
                 DocumentStatus::WAITING_DIRECTOR,
                 DocumentStatus::APPROVED,
@@ -44,10 +35,23 @@ class DocumentController extends Controller
                 DocumentStatus::CANCELLED,
             ]);
         } elseif ($user->role === 'director') {
-            $query->whereIn('status', [
+            $baseScope->whereIn('status', [
                 DocumentStatus::WAITING_DIRECTOR,
                 DocumentStatus::APPROVED,
+                DocumentStatus::REJECTED,
+                DocumentStatus::DISTRIBUTED,
             ]);
+        }
+
+        $query = (clone $baseScope)
+            ->with([
+                'department',
+                'creator:id,name',
+            ])
+            ->withCount('attachments');
+
+        if ($user->role === 'user' && $request->boolean('mine')) {
+            $query->where('created_by', $user->id);
         }
 
         if ($request->filled('search')) {
@@ -58,7 +62,7 @@ class DocumentController extends Controller
             });
         }
 
-        if ($request->filled('type') && in_array($request->type, ['internal', 'incoming'])) {
+        if ($request->filled('type') && in_array($request->type, ['internal', 'incoming'], true)) {
             $query->where('type', $request->type);
         }
 
@@ -98,11 +102,11 @@ class DocumentController extends Controller
             $query->where('created_by', $request->creator);
         }
 
-        $sort = in_array($request->sort, ['created_at', 'document_date', 'doc_no'])
+        $sort = in_array($request->sort, ['created_at', 'document_date', 'doc_no'], true)
             ? $request->sort
             : 'created_at';
         $direction = $request->direction === 'asc' ? 'asc' : 'desc';
-        $perPage = in_array((int) $request->per_page, [10, 15, 30, 50])
+        $perPage = in_array((int) $request->per_page, [10, 15, 30, 50], true)
             ? (int) $request->per_page
             : 15;
 
@@ -112,34 +116,29 @@ class DocumentController extends Controller
             ->paginate($perPage)
             ->withQueryString();
 
+        // สรุปตัวเลขตามขอบเขตเอกสารที่ผู้ใช้แต่ละ role มองเห็นจริง
         if ($user->role === 'user') {
             $summary = [
-                'my_documents' => Document::where('created_by', $user->id)->count(),
-                'pending' => Document::where('created_by', $user->id)
-                    ->whereNotIn('status', [
-                        DocumentStatus::APPROVED,
-                        DocumentStatus::REJECTED,
-                        DocumentStatus::DISTRIBUTED,
-                        DocumentStatus::CANCELLED,
-                    ])
-                    ->count(),
-                'approved' => Document::where('created_by', $user->id)
-                    ->where('status', DocumentStatus::APPROVED)
-                    ->count(),
-                'rejected' => Document::where('created_by', $user->id)
-                    ->where('status', DocumentStatus::REJECTED)
-                    ->count(),
-            ];
-        } else {
-            $summary = [
-                'my_documents' => Document::count(),
-                'pending' => Document::whereIn('status', [
+                'my_documents' => (clone $baseScope)->count(),
+                'pending'      => (clone $baseScope)->whereIn('status', [
+                    DocumentStatus::DRAFT,
                     DocumentStatus::RECEIVED,
                     DocumentStatus::WAITING_DIRECTOR,
                 ])->count(),
-                'approved'  => Document::where('status', DocumentStatus::APPROVED)->count(),
-                'rejected'  => Document::where('status', DocumentStatus::REJECTED)->count(),
-                'cancelled' => Document::where('status', DocumentStatus::CANCELLED)->count(),
+                'approved'     => (clone $baseScope)->where('status', DocumentStatus::APPROVED)->count(),
+                'rejected'     => (clone $baseScope)->where('status', DocumentStatus::REJECTED)->count(),
+            ];
+        } else {
+            $pendingStatuses = $user->role === 'director'
+                ? [DocumentStatus::WAITING_DIRECTOR]
+                : [DocumentStatus::RECEIVED, DocumentStatus::WAITING_DIRECTOR];
+
+            $summary = [
+                'my_documents' => (clone $baseScope)->count(),
+                'pending'      => (clone $baseScope)->whereIn('status', $pendingStatuses)->count(),
+                'approved'     => (clone $baseScope)->where('status', DocumentStatus::APPROVED)->count(),
+                'rejected'     => (clone $baseScope)->where('status', DocumentStatus::REJECTED)->count(),
+                'cancelled'    => (clone $baseScope)->where('status', DocumentStatus::CANCELLED)->count(),
             ];
         }
 
@@ -149,9 +148,8 @@ class DocumentController extends Controller
             ->pluck('doc_year')
             ->map(fn ($y) => (int) $y);
         $dateYears = Document::whereNotNull('document_date')
-            ->selectRaw('DISTINCT YEAR(document_date) as y')
-            ->pluck('y')
-            ->map(fn ($y) => (int) $y + 543);
+            ->pluck('document_date')
+            ->map(fn ($d) => $d->year + 543);
         $years = collect([$currentThaiYear])
             ->merge($docYears)
             ->merge($dateYears)
@@ -160,13 +158,21 @@ class DocumentController extends Controller
             ->sortDesc()
             ->values();
 
+        $creatorName = null;
+        if ($request->filled('creator')) {
+            $creatorName = User::where('id', $request->creator)->value('name');
+        }
+
         return Inertia::render('Documents/Index', [
-            'documents'   => $documents,
-            'summary'     => $summary,
-            'statuses'    => Document::STATUS_LABELS,
-            'departments' => Department::orderBy('name')->get(['id', 'name']),
-            'years'       => $years,
-            'filters'     => [
+            'documents'         => $documents,
+            'summary'           => $summary,
+            'statuses'          => Document::STATUS_LABELS,
+            'departments'       => Department::orderBy('name')->get(['id', 'name']),
+            'activeDepartments' => Department::active()->orderBy('name')->get(['id', 'name']),
+            'years'             => $years,
+            'today'             => now()->toDateString(),
+            'creatorName'       => $creatorName,
+            'filters'           => [
                 'search'     => $request->input('search', ''),
                 'type'       => $request->input('type', ''),
                 'status'     => $request->input('status', ''),
@@ -185,7 +191,7 @@ class DocumentController extends Controller
     public function create()
     {
         return Inertia::render('Documents/Create', [
-            'departments' => Department::orderBy('name')->get(['id', 'name']),
+            'departments' => Department::active()->orderBy('name')->get(['id', 'name']),
             'today'       => now()->toDateString(),
         ]);
     }
@@ -213,6 +219,7 @@ class DocumentController extends Controller
             'created_by'    => Auth::id(),
             'status'        => $status,
             'current_step'  => $submitNow ? 'clerk' : null,
+            'submitted_at'  => $submitNow ? now() : null,
             'meta'          => [
                 'urgent' => $request->boolean('urgent'),
             ],
@@ -264,9 +271,14 @@ class DocumentController extends Controller
     {
         $this->authorize('update', $document);
 
+        $departments = Department::where('is_active', true)
+            ->orWhere('id', $document->department_id)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
         return Inertia::render('Documents/Edit', [
             'document'    => $document,
-            'departments' => Department::orderBy('name')->get(['id', 'name']),
+            'departments' => $departments,
         ]);
     }
 
@@ -330,22 +342,20 @@ class DocumentController extends Controller
             'distributions.user:id,name',
         ]);
 
-        $users = in_array(auth()->user()->role, ['clerk', 'admin'])
+        $users = in_array(auth()->user()->role, ['clerk', 'admin'], true)
             ? User::where('status', 'active')
+                ->with('department:id,name')
                 ->orderBy('name')
-                ->get(['id', 'name', 'role'])
+                ->get(['id', 'name', 'role', 'department_id'])
             : [];
 
         return Inertia::render('Documents/Show', [
             'document'            => $document,
-            'canCancel'           => $document->canBeCancelled(),
+            'canCancel'           => auth()->user()->can('cancel', $document),
             'canDelete'           => auth()->user()->can('delete', $document),
             'canEdit'             => auth()->user()->can('update', $document),
             'canUploadAttachment' => auth()->user()->can('uploadAttachment', $document),
             'users'               => $users,
-            'auth'                => [
-                'user' => auth()->user(),
-            ],
         ]);
     }
 

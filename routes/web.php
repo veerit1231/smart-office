@@ -1,16 +1,16 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
+use App\Http\Controllers\Admin\BackupController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\DocumentAttachmentController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\DocumentWorkflowController;
-use App\Http\Controllers\DocumentAttachmentController;
 use App\Http\Controllers\ExternalDocumentController;
-use App\Http\Controllers\Admin\UserController;
-use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
-use App\Http\Controllers\Admin\BackupController;
+use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
@@ -35,7 +35,17 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
-    | 📥 Incoming / External Documents (CLERK เท่านั้น)
+    | 👤 Profile & Change Password
+    |--------------------------------------------------------------------------
+    */
+    Route::get('/profile', [ProfileController::class, 'edit'])
+        ->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])
+        ->name('profile.update');
+
+    /*
+    |--------------------------------------------------------------------------
+    | 📥 Incoming / External Documents (CLERK & ADMIN)
     |--------------------------------------------------------------------------
     */
     Route::middleware('role:clerk,admin')->group(function () {
@@ -155,7 +165,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
-    | 🏢 Departments (master data)
+    | 🏢 Departments (master data - ADMIN เท่านั้น)
     |--------------------------------------------------------------------------
     */
     Route::resource('departments', DepartmentController::class)
@@ -169,6 +179,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     */
     Route::prefix('admin/backup')
         ->name('admin.backup.')
+        ->middleware('role:admin,clerk')
         ->group(function () {
             Route::get('/', [BackupController::class, 'index'])->name('index');
             Route::post('/run', [BackupController::class, 'run'])->name('run');
@@ -234,4 +245,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     */
     Route::get('/reports/documents', [ReportController::class, 'documents'])
         ->name('reports.documents');
+
+    Route::get('/reports/documents/export', [ReportController::class, 'exportCsv'])
+        ->name('reports.documents.export');
 });

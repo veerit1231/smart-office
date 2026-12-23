@@ -25,21 +25,24 @@ class Document extends Model
         'file_path',
         'meta',
         'document_date',
+        'submitted_at',
+        'approved_at',
+        'rejected_at',
+        'distributed_at',
     ];
 
     protected $casts = [
-        'meta'          => 'array',
-        'document_date' => 'date',
+        'meta'           => 'array',
+        'document_date'  => 'date',
+        'submitted_at'   => 'datetime',
+        'approved_at'    => 'datetime',
+        'rejected_at'    => 'datetime',
+        'distributed_at' => 'datetime',
     ];
 
     public function department()
     {
         return $this->belongsTo(Department::class);
-    }
-
-    public function workflows()
-    {
-        return $this->hasMany(DocumentWorkflow::class);
     }
 
     public function attachments()
@@ -104,7 +107,7 @@ class Document extends Model
             DocumentStatus::APPROVED,
             DocumentStatus::DISTRIBUTED,
             DocumentStatus::CANCELLED,
-        ]);
+        ], true);
     }
 
     public function getStatusLabelAttribute(): string

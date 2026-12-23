@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Constants\DocumentStatus;
 use App\Models\Document;
-use App\Models\DocumentLog;
-use App\Models\DocumentDistribution;
 use App\Models\DocumentCounter;
+use App\Models\DocumentDistribution;
+use App\Models\DocumentLog;
 use App\Models\User;
 use App\Notifications\DocumentApprovedNotification;
 use App\Notifications\DocumentDistributedNotification;
@@ -25,7 +25,7 @@ class DocumentWorkflowController extends Controller
         $this->authorize('submit', $document);
 
         $request->validate([
-            'remark' => 'nullable|string|max:255',
+            'remark' => ['nullable', 'string', 'max:255'],
         ]);
 
         $isResubmit = $document->status === DocumentStatus::REJECTED;
@@ -34,7 +34,7 @@ class DocumentWorkflowController extends Controller
             $document->refresh();
 
             abort_unless(
-                in_array($document->status, [DocumentStatus::DRAFT, DocumentStatus::REJECTED]),
+                in_array($document->status, [DocumentStatus::DRAFT, DocumentStatus::REJECTED], true),
                 403,
                 'ไม่สามารถส่งเอกสารได้ในสถานะปัจจุบัน'
             );
@@ -44,10 +44,11 @@ class DocumentWorkflowController extends Controller
                 action: $isResubmit ? 'resubmit_user' : 'submit_user',
                 toStatus: DocumentStatus::RECEIVED,
                 remark: $request->remark ?: ($isResubmit ? 'แก้ไขและส่งเอกสารใหม่' : 'ผู้ใช้ส่งเอกสาร'),
-                nextStep: self::STEP_CLERK
+                nextStep: self::STEP_CLERK,
+                extraFields: ['submitted_at' => now()]
             );
 
-            $urgentPrefix = !empty($document->meta['urgent']) ? '[ด่วน] ' : '';
+            $urgentPrefix = ! empty($document->meta['urgent']) ? '[ด่วน] ' : '';
             $title = $isResubmit ? 'มีเอกสารแก้ไขส่งใหม่ถึงธุรการ' : 'มีเอกสารใหม่ส่งถึงธุรการ';
             User::where('role', 'clerk')->where('status', 'active')->each(fn ($clerk) =>
                 $clerk->notify(new DocumentWorkflowNotification(
@@ -63,17 +64,17 @@ class DocumentWorkflowController extends Controller
 
     public function submit(Request $request, Document $document)
     {
-        $this->authorizeRole(['clerk', 'admin']);
+        $this->authorize('sendToDirector', $document);
 
         $request->validate([
-            'remark' => 'nullable|string|max:255',
+            'remark' => ['nullable', 'string', 'max:255'],
         ]);
 
         DB::transaction(function () use ($document, $request) {
             $document->refresh();
 
             abort_unless(
-                in_array($document->status, [DocumentStatus::RECEIVED, DocumentStatus::REJECTED]),
+                in_array($document->status, [DocumentStatus::RECEIVED, DocumentStatus::REJECTED], true),
                 403,
                 "ไม่สามารถทำรายการนี้ได้ในสถานะ {$document->status}"
             );
@@ -89,11 +90,12 @@ class DocumentWorkflowController extends Controller
                 document: $document,
                 action: 'submit_clerk',
                 toStatus: DocumentStatus::WAITING_DIRECTOR,
-                remark: $request->remark ?? 'เสนอผู้บริหาร',
-                nextStep: self::STEP_DIRECTOR
+                remark: $request->remark ?: 'เสนอผู้บริหาร',
+                nextStep: self::STEP_DIRECTOR,
+                extraFields: ['submitted_at' => $document->submitted_at ?? now()]
             );
 
-            $urgentPrefix = !empty($document->meta['urgent']) ? '[ด่วน] ' : '';
+            $urgentPrefix = ! empty($document->meta['urgent']) ? '[ด่วน] ' : '';
             User::where('role', 'director')->where('status', 'active')->each(fn ($director) =>
                 $director->notify(new DocumentWorkflowNotification(
                     $document,
@@ -108,11 +110,11 @@ class DocumentWorkflowController extends Controller
 
     public function approve(Request $request, Document $document)
     {
-        $this->authorizeRole(['director', 'admin']);
+        $this->authorize('approve', $document);
 
         $data = $request->validate([
-            'remark'      => 'nullable|string|max:1000',
-            'signed_file' => 'nullable|file|mimes:pdf|max:10240',
+            'remark'      => ['nullable', 'string', 'max:1000'],
+            'signed_file' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
         ]);
 
         DB::transaction(function () use ($request, $document, $data) {
@@ -137,14 +139,17 @@ class DocumentWorkflowController extends Controller
             if ($endorsement !== '') {
                 $meta['approved_remark'] = $endorsement;
             }
-            $document->update(['meta' => $meta]);
 
             $this->transition(
                 document: $document,
                 action: 'approve',
                 toStatus: DocumentStatus::APPROVED,
                 remark: $endorsement !== '' ? $endorsement : 'ผู้อำนวยการอนุมัติ',
-                nextStep: self::STEP_CLERK
+                nextStep: self::STEP_CLERK,
+                extraFields: [
+                    'meta'        => $meta,
+                    'approved_at' => now(),
+                ]
             );
 
             $document->load('creator');
@@ -164,10 +169,10 @@ class DocumentWorkflowController extends Controller
 
     public function reject(Request $request, Document $document)
     {
-        $this->authorizeRole(['director', 'admin']);
+        $this->authorize('reject', $document);
 
         $request->validate([
-            'remark' => 'required|string|max:255',
+            'remark' => ['required', 'string', 'max:255'],
         ]);
 
         DB::transaction(function () use ($document, $request) {
@@ -180,7 +185,8 @@ class DocumentWorkflowController extends Controller
                 action: 'reject',
                 toStatus: DocumentStatus::REJECTED,
                 remark: $request->remark,
-                nextStep: self::STEP_CLERK
+                nextStep: self::STEP_CLERK,
+                extraFields: ['rejected_at' => now()]
             );
 
             $docLabel = $document->doc_no ? "เลขที่ {$document->doc_no}" : $document->title;
@@ -209,12 +215,12 @@ class DocumentWorkflowController extends Controller
 
     public function distribute(Request $request, Document $document)
     {
-        $this->authorizeRole(['clerk', 'admin']);
+        $this->authorize('distribute', $document);
 
         $data = $request->validate([
             'user_ids'   => ['required', 'array', 'min:1'],
             'user_ids.*' => ['exists:users,id'],
-            'remark'     => ['nullable', 'string|max:255'],
+            'remark'     => ['nullable', 'string', 'max:255'],
         ]);
 
         DB::transaction(function () use ($document, $data) {
@@ -229,7 +235,7 @@ class DocumentWorkflowController extends Controller
             $isAdditional = $document->status === DocumentStatus::DISTRIBUTED;
             $newDistributions = [];
 
-            foreach ($data['user_ids'] as $userId) {
+            foreach (array_unique($data['user_ids']) as $userId) {
                 $dist = DocumentDistribution::firstOrCreate([
                     'document_id' => $document->id,
                     'user_id'     => $userId,
@@ -247,7 +253,7 @@ class DocumentWorkflowController extends Controller
                         'action'      => 'distribute_add',
                         'from_status' => DocumentStatus::DISTRIBUTED,
                         'to_status'   => DocumentStatus::DISTRIBUTED,
-                        'remark'      => $data['remark'] ?? ('แจกจ่ายเพิ่มเติม ' . count($newDistributions) . ' คน'),
+                        'remark'      => ($data['remark'] ?? '') !== '' ? $data['remark'] : ('แจกจ่ายเพิ่มเติม ' . count($newDistributions) . ' คน'),
                     ]);
                 }
             } else {
@@ -255,8 +261,9 @@ class DocumentWorkflowController extends Controller
                     document: $document,
                     action: 'distribute',
                     toStatus: DocumentStatus::DISTRIBUTED,
-                    remark: $data['remark'] ?? 'แจกจ่ายเอกสาร',
-                    nextStep: null
+                    remark: ($data['remark'] ?? '') !== '' ? $data['remark'] : 'แจกจ่ายเอกสาร',
+                    nextStep: null,
+                    extraFields: ['distributed_at' => now()]
                 );
             }
 
@@ -277,25 +284,19 @@ class DocumentWorkflowController extends Controller
     public function cancel(Request $request, Document $document)
     {
         $this->authorize('view', $document);
-
-        $user = Auth::user();
-        $canCancelByRole = in_array($user->role, ['admin', 'clerk', 'director'])
-            || ($document->created_by === $user->id && in_array($document->status, [DocumentStatus::DRAFT, DocumentStatus::REJECTED]));
-
-        abort_unless($canCancelByRole, 403, 'คุณไม่มีสิทธิ์ยกเลิกเอกสารนี้');
-
-        if (! $document->canBeCancelled()) {
-            abort(403, 'ไม่สามารถยกเลิกเอกสารที่อนุมัติหรือแจกจ่ายแล้วได้');
-        }
+        $this->authorize('cancel', $document);
 
         $data = $request->validate([
-            'remark' => 'required|string|max:255',
+            'remark' => ['required', 'string', 'max:255'],
         ]);
 
+        $user = Auth::user();
         $voidedDocNo = $document->doc_no;
 
         DB::transaction(function () use ($document, $data, $user, $voidedDocNo) {
             $document->refresh();
+
+            abort_unless($document->canBeCancelled(), 403, 'ไม่สามารถยกเลิกเอกสารที่อนุมัติหรือแจกจ่ายแล้วได้');
 
             $fromStatus = $document->status;
             $meta = $document->meta ?? [];
@@ -324,6 +325,27 @@ class DocumentWorkflowController extends Controller
                 'to_status'   => DocumentStatus::CANCELLED,
                 'remark'      => $logRemark,
             ]);
+
+            // แจ้งเตือนผู้สร้างเอกสาร (หากไม่ได้เป็นผู้ยกเลิกเอง) และธุรการเมื่อยกเลิกเอกสารที่เข้าสู่ระบบแล้ว
+            $docLabel = $voidedDocNo ? "เลขที่ {$voidedDocNo}" : $document->title;
+            $cancelMsg = "เอกสาร {$docLabel} ถูกยกเลิกโดย {$user->name}: {$data['remark']}";
+
+            $notifyIds = collect();
+            $document->load('creator');
+            if ($document->creator && $document->creator->id !== $user->id) {
+                $document->creator->notify(new DocumentWorkflowNotification($document, 'เอกสารถูกยกเลิก', $cancelMsg));
+                $notifyIds->push($document->creator->id);
+            }
+
+            if ($fromStatus !== DocumentStatus::DRAFT) {
+                User::where('role', 'clerk')
+                    ->where('status', 'active')
+                    ->where('id', '!=', $user->id)
+                    ->whereNotIn('id', $notifyIds)
+                    ->each(fn ($clerk) =>
+                        $clerk->notify(new DocumentWorkflowNotification($document, 'เอกสารถูกยกเลิก', $cancelMsg))
+                    );
+            }
         });
 
         $msg = $voidedDocNo
@@ -363,15 +385,6 @@ class DocumentWorkflowController extends Controller
         return back()->with('success', 'บันทึกการรับทราบเอกสารเรียบร้อยแล้ว');
     }
 
-    private function authorizeRole(array $roles): void
-    {
-        abort_unless(
-            in_array(Auth::user()->role, $roles),
-            403,
-            'คุณไม่มีสิทธิ์ทำรายการนี้'
-        );
-    }
-
     private function ensureStatus(Document $document, string $expected): void
     {
         abort_unless(
@@ -386,14 +399,15 @@ class DocumentWorkflowController extends Controller
         string $action,
         string $toStatus,
         string $remark,
-        ?string $nextStep
+        ?string $nextStep,
+        array $extraFields = []
     ): void {
         $fromStatus = $document->status;
 
-        $document->update([
+        $document->update(array_merge([
             'status'       => $toStatus,
             'current_step' => $nextStep,
-        ]);
+        ], $extraFields));
 
         DocumentLog::create([
             'document_id' => $document->id,

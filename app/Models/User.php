@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -11,6 +10,7 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
+
     /**
      * The attributes that are mass assignable.
      *
@@ -21,11 +21,12 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'department_id',
         'status',
     ];
 
     /**
-     * The attributes that should be hidden for serialization.
+     * The attributes that are hidden for serialization.
      *
      * @var array<int, string>
      */
@@ -41,22 +42,31 @@ class User extends Authenticatable
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'password' => 'hashed',
+        'password'          => 'hashed',
     ];
 
-    public function isUser()
-{
-    return $this->role === 'user';
-}
+    public function department()
+    {
+        return $this->belongsTo(Department::class);
+    }
 
-public function isClerk()
-{
-    return $this->role === 'clerk';
-}
+    public function isAdmin(): bool
+    {
+        return $this->role === 'admin';
+    }
 
-public function isDirector()
-{
-    return $this->role === 'director';
-}
+    public function isUser(): bool
+    {
+        return $this->role === 'user';
+    }
 
+    public function isClerk(): bool
+    {
+        return $this->role === 'clerk';
+    }
+
+    public function isDirector(): bool
+    {
+        return $this->role === 'director';
+    }
 }

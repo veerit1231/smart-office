@@ -12,27 +12,26 @@ return [
         'source' => [
 
             /*
-             * ❌ ไม่ backup files
+             * สำรองไฟล์เอกสารและไฟล์แนบทั้งหมด (เมื่อไม่ได้ส่ง --only-db)
              */
             'files' => [
-                'include' => [],
+                'include' => [
+                    storage_path('app/documents'),
+                ],
                 'exclude' => [],
                 'follow_links' => false,
                 'ignore_unreadable_directories' => true,
-                'relative_path' => null,
+                'relative_path' => storage_path('app'),
             ],
 
             /*
-             * ✅ Backup เฉพาะ database
+             * Backup ฐานข้อมูล
              */
             'databases' => [
                 env('DB_CONNECTION', 'mysql'),
             ],
         ],
 
-        /*
-         * ไม่บีบอัด dump
-         */
         'database_dump_compressor' => null,
 
         'database_dump_file_timestamp_format' => null,
@@ -46,9 +45,6 @@ return [
             'compression_level' => 9,
             'filename_prefix' => '',
 
-            /*
-             * ✅ เก็บลงเครื่องอย่างเดียว
-             */
             'disks' => [
                 'local',
             ],
@@ -64,16 +60,32 @@ return [
     ],
 
     /*
-     * ❌ ปิด notification ทั้งหมด (ไม่จำเป็น)
+     * ปิด notification ของ Spatie Backup
      */
     'notifications' => [
         'notifications' => [],
         'notifiable' => \Spatie\Backup\Notifications\Notifiable::class,
     ],
 
-    /*
-     * ❌ ปิด monitoring (ไม่จำเป็น)
-     */
     'monitor_backups' => [],
+
+    /*
+     * นโยบายล้างไฟล์สำรองเก่าอัตโนมัติ (ใช้กับคำสั่ง backup:clean)
+     */
+    'cleanup' => [
+        'strategy' => \Spatie\Backup\Tasks\Cleanup\Strategies\DefaultStrategy::class,
+
+        'default_strategy' => [
+            'keep_all_backups_for_days' => 7,
+            'keep_daily_backups_for_days' => 16,
+            'keep_weekly_backups_for_weeks' => 8,
+            'keep_monthly_backups_for_months' => 4,
+            'keep_yearly_backups_for_years' => 2,
+            'delete_oldest_backups_when_using_more_megabytes_than' => 5000,
+        ],
+
+        'tries' => 1,
+        'retry_delay' => 0,
+    ],
 
 ];

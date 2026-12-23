@@ -10,12 +10,16 @@ class Kernel extends ConsoleKernel
     /**
      * Define the application's command schedule.
      */
-    protected function schedule(Schedule $schedule)
-{
-    $schedule->command('backup:run --only-db')
-        ->dailyAt('16:30')
-        ->withoutOverlapping();
-}
+    protected function schedule(Schedule $schedule): void
+    {
+        $schedule->command('backup:clean --disable-notifications')
+            ->dailyAt('16:00')
+            ->withoutOverlapping();
+
+        $schedule->command('backup:run --only-db --disable-notifications')
+            ->dailyAt('16:30')
+            ->withoutOverlapping();
+    }
 
     /**
      * Register the commands for the application.

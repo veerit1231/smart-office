@@ -56,8 +56,12 @@ class DashboardController extends Controller
         ];
 
         // Monthly stats for current year (1..12)
+        $monthExpr = DB::getDriverName() === 'sqlite'
+            ? "CAST(strftime('%m', COALESCE(document_date, created_at)) AS INTEGER)"
+            : 'MONTH(COALESCE(document_date, created_at))';
+
         $monthlyRaw = (clone $yearQuery)
-            ->selectRaw('MONTH(COALESCE(document_date, created_at)) as month_num, type, COUNT(*) as total')
+            ->selectRaw("{$monthExpr} as month_num, type, COUNT(*) as total")
             ->groupBy('month_num', 'type')
             ->get();
 
