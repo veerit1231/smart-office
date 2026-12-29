@@ -330,6 +330,42 @@ class DocumentController extends Controller
             ->with('success', 'บันทึกการแก้ไขเอกสารเรียบร้อยแล้ว');
     }
 
+    public function updateTitle(Request $request, Document $document)
+    {
+        $this->authorize('updateTitle', $document);
+
+        $data = $request->validate([
+            'title'  => ['required', 'string', 'max:2000'],
+            'remark' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $oldTitle = $document->title;
+        $newTitle = trim($data['title']);
+
+        if ($oldTitle === $newTitle) {
+            return back()->with('success', 'ชื่อเรื่องไม่มีการเปลี่ยนแปลง');
+        }
+
+        $document->update([
+            'title' => $newTitle,
+        ]);
+
+        $remarkText = trim((string) ($data['remark'] ?? ''));
+        $logRemark = $remarkText !== ''
+            ? "เปลี่ยนชื่อเรื่องจาก \"{$oldTitle}\" เป็น \"{$newTitle}\" (เหตุผล: {$remarkText})"
+            : "เปลี่ยนชื่อเรื่องจาก \"{$oldTitle}\" เป็น \"{$newTitle}\"";
+
+        $document->logs()->create([
+            'user_id'     => Auth::id(),
+            'action'      => 'title_updated',
+            'from_status' => $document->status,
+            'to_status'   => $document->status,
+            'remark'      => $logRemark,
+        ]);
+
+        return back()->with('success', 'แก้ไขชื่อเรื่องเอกสารเรียบร้อยแล้ว');
+    }
+
     public function show(Document $document)
     {
         $this->authorize('view', $document);
@@ -354,6 +390,7 @@ class DocumentController extends Controller
             'canCancel'           => auth()->user()->can('cancel', $document),
             'canDelete'           => auth()->user()->can('delete', $document),
             'canEdit'             => auth()->user()->can('update', $document),
+            'canEditTitle'        => auth()->user()->can('updateTitle', $document),
             'canUploadAttachment' => auth()->user()->can('uploadAttachment', $document),
             'users'               => $users,
         ]);

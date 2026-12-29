@@ -94,6 +94,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('document')
         ->name('documents.update');
 
+    Route::patch('/documents/{document}/title', [DocumentController::class, 'updateTitle'])
+        ->whereNumber('document')
+        ->middleware('admin')
+        ->name('documents.update-title');
+
     Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])
         ->whereNumber('document')
         ->name('documents.destroy');
@@ -156,7 +161,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/documents/{document}/cancel', [
         DocumentWorkflowController::class,
         'cancel',
-    ])->whereNumber('document')->name('documents.cancel');
+    ])->whereNumber('document')->middleware('admin')->name('documents.cancel');
 
     Route::post('/documents/{document}/acknowledge', [
         DocumentWorkflowController::class,

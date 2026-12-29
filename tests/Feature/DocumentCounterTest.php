@@ -17,9 +17,10 @@ class DocumentCounterTest extends TestCase
         $firstIncoming = DocumentCounter::nextNumber('incoming', 2569);
         $nextYearInternal = DocumentCounter::nextNumber('internal', 2570);
 
-        $this->assertSame('001/2569', $firstInternal['formatted']);
-        $this->assertSame('002/2569', $secondInternal['formatted']);
-        $this->assertSame('รับ 001/2569', $firstIncoming['formatted']);
-        $this->assertSame('001/2570', $nextYearInternal['formatted']);
+        $this->assertSame('001', $firstInternal['formatted']);
+        $this->assertSame('002', $secondInternal['formatted']);
+        $this->assertSame('รับ 001', $firstIncoming['formatted']);
+        $this->assertSame('001', $nextYearInternal['formatted']);
+        $this->assertSame(2570, $nextYearInternal['year']);
     }
 }

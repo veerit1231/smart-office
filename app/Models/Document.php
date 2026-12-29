@@ -103,11 +103,7 @@ class Document extends Model
 
     public function canBeCancelled(): bool
     {
-        return ! in_array($this->status, [
-            DocumentStatus::APPROVED,
-            DocumentStatus::DISTRIBUTED,
-            DocumentStatus::CANCELLED,
-        ], true);
+        return $this->status !== DocumentStatus::CANCELLED;
     }
 
     public function getStatusLabelAttribute(): string

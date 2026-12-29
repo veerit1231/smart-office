@@ -48,7 +48,7 @@ class DocumentWorkflowTest extends TestCase
         $doc->refresh();
         $this->assertSame(DocumentStatus::WAITING_DIRECTOR, $doc->status);
         $this->assertNotNull($doc->doc_no);
-        $this->assertStringStartsWith('001/', $doc->doc_no);
+        $this->assertSame('001', $doc->doc_no);
 
         // 4. Director อนุมัติพร้อมคำสั่งเกษียน
         $this->actingAs($director)->post(route('documents.approve', $doc), [
@@ -82,13 +82,14 @@ class DocumentWorkflowTest extends TestCase
         $creator = User::factory()->create();
         $clerk = User::factory()->clerk()->create();
         $director = User::factory()->director()->create();
+        $admin = User::factory()->admin()->create();
 
         $doc = Document::create([
             'title'         => 'บันทึกข้อความทดสอบตีกลับ',
             'type'          => 'internal',
             'status'        => DocumentStatus::WAITING_DIRECTOR,
             'current_step'  => 'director',
-            'doc_no'        => '005/2569',
+            'doc_no'        => '005',
             'doc_year'      => 2569,
             'department_id' => $dept->id,
             'created_by'    => $creator->id,
@@ -108,13 +109,18 @@ class DocumentWorkflowTest extends TestCase
         $doc->refresh();
         $this->assertSame(DocumentStatus::RECEIVED, $doc->status);
 
-        // Clerk ยกเลิกเลขหนังสือ + แจ้งเตือนผู้สร้าง
+        // Clerk ไม่สามารถยกเลิกเลขหนังสือได้ (เฉพาะ admin)
         $this->actingAs($clerk)->post(route('documents.cancel', $doc), [
+            'remark' => 'ลองยกเลิกโดยธุรการ',
+        ])->assertForbidden();
+
+        // Admin ยกเลิกเลขหนังสือ + แจ้งเตือนผู้สร้าง
+        $this->actingAs($admin)->post(route('documents.cancel', $doc), [
             'remark' => 'ยกเลิกเนื่องจากซ้ำซ้อน',
         ])->assertRedirect();
         $doc->refresh();
         $this->assertSame(DocumentStatus::CANCELLED, $doc->status);
-        $this->assertSame('005/2569', $doc->meta['voided_doc_no']);
+        $this->assertSame('005', $doc->meta['voided_doc_no']);
         $this->assertGreaterThan(0, $creator->notifications()->count());
     }
 }

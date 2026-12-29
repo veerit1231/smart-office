@@ -279,7 +279,7 @@ class DocumentWorkflowController extends Controller
     }
 
     /**
-     * 🚫 ยกเลิกเอกสาร / ยกเลิกเลขหนังสือ (กรณียังไม่อนุมัติ)
+     * 🚫 ยกเลิกเอกสาร / ยกเลิกเลขหนังสือ (เฉพาะ admin ทำได้ทุกสถานะที่ยังไม่ถูกยกเลิก)
      */
     public function cancel(Request $request, Document $document)
     {
@@ -296,7 +296,7 @@ class DocumentWorkflowController extends Controller
         DB::transaction(function () use ($document, $data, $user, $voidedDocNo) {
             $document->refresh();
 
-            abort_unless($document->canBeCancelled(), 403, 'ไม่สามารถยกเลิกเอกสารที่อนุมัติหรือแจกจ่ายแล้วได้');
+            abort_unless($document->canBeCancelled(), 403, 'เอกสารฉบับนี้ถูกยกเลิกไปแล้ว');
 
             $fromStatus = $document->status;
             $meta = $document->meta ?? [];

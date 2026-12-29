@@ -47,6 +47,14 @@ class DocumentPolicy
     }
 
     /**
+     * เฉพาะ admin เท่านั้นที่แก้ไขชื่อเรื่องหนังสือได้ในทุกสถานะของ workflow
+     */
+    public function updateTitle(User $user, Document $document): bool
+    {
+        return $user->role === 'admin';
+    }
+
+    /**
      * ลบเอกสารร่างได้เฉพาะสถานะ DRAFT เท่านั้น (ป้องกันลบเอกสารที่มีเลขหนังสือหรือผ่านอนุมัติแล้ว แม้เป็น admin)
      */
     public function delete(User $user, Document $document): bool
@@ -59,20 +67,11 @@ class DocumentPolicy
     }
 
     /**
-     * ยกเลิกเอกสาร / ยกเลิกเลขหนังสือ (กรณียังไม่อนุมัติหรือแจกจ่าย)
+     * ยกเลิกเอกสาร / ยกเลิกเลขหนังสือได้ทุกสถานะของ workflow ที่ยังไม่ถูกยกเลิก (เฉพาะ admin เท่านั้น)
      */
     public function cancel(User $user, Document $document): bool
     {
-        if (! $document->canBeCancelled()) {
-            return false;
-        }
-
-        if (in_array($user->role, ['admin', 'clerk', 'director'], true)) {
-            return true;
-        }
-
-        return $document->created_by === $user->id
-            && in_array($document->status, [DocumentStatus::DRAFT, DocumentStatus::REJECTED], true);
+        return $user->role === 'admin' && $document->canBeCancelled();
     }
 
     /**

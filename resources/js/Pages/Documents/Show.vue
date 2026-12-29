@@ -28,6 +28,7 @@ const props = defineProps({
   canCancel: Boolean,
   canDelete: Boolean,
   canEdit: Boolean,
+  canEditTitle: Boolean,
   canUploadAttachment: Boolean,
   users: {
     type: Array,
@@ -51,6 +52,34 @@ const confirmState = ref({
 const attachmentForm = useForm({
   file: null,
 })
+
+const editingTitle = ref(false)
+const titleForm = useForm({
+  title: props.document.title || '',
+  remark: '',
+})
+
+const startEditTitle = () => {
+  titleForm.title = props.document.title || ''
+  titleForm.remark = ''
+  titleForm.clearErrors()
+  editingTitle.value = true
+}
+
+const cancelEditTitle = () => {
+  editingTitle.value = false
+  titleForm.clearErrors()
+}
+
+const saveTitle = () => {
+  titleForm.patch(route('documents.update-title', props.document.id), {
+    preserveScroll: true,
+    onSuccess: () => {
+      editingTitle.value = false
+      titleForm.remark = ''
+    },
+  })
+}
 
 const canSubmitOrResubmit = computed(() => {
   if (!['draft', 'rejected'].includes(props.document.status)) return false
@@ -175,6 +204,7 @@ const acknowledgeDocument = () => {
 const actionLabelMap = {
   created: 'สร้างเอกสาร',
   updated: 'แก้ไขเอกสาร',
+  title_updated: 'แก้ไขชื่อเรื่องเอกสาร',
   received: 'รับเอกสารภายนอกเข้าระบบ',
   submit_user: 'ผู้ใช้ส่งเอกสาร',
   resubmit_user: 'แก้ไขและส่งเอกสารใหม่',
@@ -205,16 +235,84 @@ const actionLabelMap = {
       <!-- Header Card -->
       <div class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-6 space-y-5">
         <div class="flex flex-wrap items-start justify-between gap-4">
-          <div class="space-y-1.5">
+          <div class="space-y-1.5 flex-1 min-w-0">
             <div class="flex items-center gap-3 flex-wrap">
               <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
                 <FileText class="w-5 h-5" />
               </div>
-              <h1 class="text-xl font-bold text-slate-900">
+              <h1 v-if="!editingTitle" class="text-xl font-bold text-slate-900">
                 {{ document.title }}
               </h1>
               <StatusBadge :status="document.status" />
+              <button
+                v-if="canEditTitle && !editingTitle"
+                type="button"
+                @click="startEditTitle"
+                class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition"
+                title="แก้ไขชื่อเรื่องหนังสือ (เฉพาะผู้ดูแลระบบ)"
+              >
+                <Pencil class="w-3.5 h-3.5" />
+                แก้ไขชื่อเรื่อง
+              </button>
             </div>
+
+            <!-- ฟอร์มแก้ไขชื่อเรื่อง (เฉพาะ Admin ทุกสถานะ) -->
+            <form
+              v-if="canEditTitle && editingTitle"
+              @submit.prevent="saveTitle"
+              class="mt-2 ml-0 sm:ml-12 p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3"
+            >
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                  ชื่อเรื่องหนังสือ <span class="text-rose-500">*</span>
+                </label>
+                <textarea
+                  v-model="titleForm.title"
+                  rows="2"
+                  required
+                  class="w-full rounded-lg border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+                  placeholder="ระบุชื่อเรื่องหนังสือ..."
+                />
+                <p v-if="titleForm.errors.title" class="text-xs text-rose-600 mt-1">
+                  {{ titleForm.errors.title }}
+                </p>
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">
+                  เหตุผลการแก้ไข (ไม่บังคับ)
+                </label>
+                <input
+                  v-model="titleForm.remark"
+                  type="text"
+                  maxlength="255"
+                  class="w-full rounded-lg border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+                  placeholder="เช่น แก้ไขคำผิด / ปรับชื่อเรื่องให้ตรงฉบับจริง"
+                />
+                <p v-if="titleForm.errors.remark" class="text-xs text-rose-600 mt-1">
+                  {{ titleForm.errors.remark }}
+                </p>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button
+                  type="submit"
+                  :disabled="titleForm.processing || !titleForm.title.trim()"
+                  class="inline-flex items-center gap-1.5 px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition"
+                >
+                  <Check class="w-3.5 h-3.5" />
+                  {{ titleForm.processing ? 'กำลังบันทึก...' : 'บันทึกชื่อเรื่อง' }}
+                </button>
+                <button
+                  type="button"
+                  @click="cancelEditTitle"
+                  :disabled="titleForm.processing"
+                  class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-600 text-xs font-medium border border-slate-200 rounded-lg transition"
+                >
+                  ยกเลิก
+                </button>
+              </div>
+            </form>
 
             <div class="text-sm text-slate-500 pl-12">
               เลขเอกสาร: <span class="font-mono font-semibold text-slate-700">{{ document.doc_no ?? 'รอออกเลข' }}</span>
@@ -447,7 +545,7 @@ const actionLabelMap = {
 
       <!-- Workflow Actions -->
       <WorkflowActions
-        v-if="!['draft', 'cancelled'].includes(document.status)"
+        v-if="document.status !== 'cancelled'"
         :document="document"
         :can-cancel="canCancel"
         @open-distribute="showDistributeModal = true"

@@ -126,4 +126,125 @@ class DocumentAuthorizationTest extends TestCase
         $csv = $response->streamedContent();
         $this->assertStringContainsString("'=SUM(A1:A10)", $csv);
     }
+
+    public function test_only_admin_can_update_document_title_across_all_workflow_statuses(): void
+    {
+        $dept = Department::create(['name' => 'ฝ่ายสารบรรณ', 'code' => 'SAR', 'is_active' => true]);
+        $admin = User::factory()->admin()->create();
+        $clerk = User::factory()->clerk()->create();
+        $director = User::factory()->director()->create();
+        $user = User::factory()->create();
+
+        $allStatuses = [
+            DocumentStatus::DRAFT,
+            DocumentStatus::RECEIVED,
+            DocumentStatus::WAITING_DIRECTOR,
+            DocumentStatus::APPROVED,
+            DocumentStatus::REJECTED,
+            DocumentStatus::DISTRIBUTED,
+            DocumentStatus::CANCELLED,
+        ];
+
+        foreach ($allStatuses as $index => $status) {
+            $doc = Document::create([
+                'title'         => "ชื่อเรื่องเดิม {$status}",
+                'type'          => 'internal',
+                'status'        => $status,
+                'doc_no'        => str_pad((string) ($index + 1), 3, '0', STR_PAD_LEFT),
+                'doc_year'      => 2569,
+                'department_id' => $dept->id,
+                'created_by'    => $user->id,
+            ]);
+
+            // ผู้ใช้ทั่วไป, ธุรการ, ผู้อำนวยการ ต้องถูกปฏิเสธ (403)
+            foreach ([$user, $clerk, $director] as $nonAdmin) {
+                $this->actingAs($nonAdmin)
+                    ->patch(route('documents.update-title', $doc), [
+                        'title' => 'พยายามเปลี่ยนชื่อเรื่อง',
+                    ])
+                    ->assertForbidden();
+            }
+
+            // เฉพาะ admin แก้ได้ทุกสถานะพร้อมบันทึก log
+            $newTitle = "ชื่อเรื่องใหม่ {$status}";
+            $this->actingAs($admin)
+                ->patch(route('documents.update-title', $doc), [
+                    'title'  => $newTitle,
+                    'remark' => 'ปรับคำให้ถูกต้อง',
+                ])
+                ->assertSessionHasNoErrors()
+                ->assertRedirect();
+
+            $this->assertSame($newTitle, $doc->fresh()->title);
+            $this->assertDatabaseHas('document_logs', [
+                'document_id' => $doc->id,
+                'user_id'     => $admin->id,
+                'action'      => 'title_updated',
+            ]);
+        }
+    }
+
+    public function test_only_admin_can_cancel_document_across_all_workflow_statuses(): void
+    {
+        $dept = Department::create(['name' => 'ฝ่ายบริหาร', 'code' => 'ADM', 'is_active' => true]);
+        $admin = User::factory()->admin()->create();
+        $clerk = User::factory()->clerk()->create();
+        $director = User::factory()->director()->create();
+        $user = User::factory()->create();
+
+        $cancellableStatuses = [
+            DocumentStatus::DRAFT,
+            DocumentStatus::RECEIVED,
+            DocumentStatus::WAITING_DIRECTOR,
+            DocumentStatus::APPROVED,
+            DocumentStatus::REJECTED,
+            DocumentStatus::DISTRIBUTED,
+        ];
+
+        foreach ($cancellableStatuses as $index => $status) {
+            $docNo = str_pad((string) ($index + 10), 3, '0', STR_PAD_LEFT);
+            $doc = Document::create([
+                'title'         => "ทดสอบยกเลิก {$status}",
+                'type'          => 'internal',
+                'status'        => $status,
+                'doc_no'        => $docNo,
+                'doc_year'      => 2569,
+                'department_id' => $dept->id,
+                'created_by'    => $user->id,
+            ]);
+
+            // ผู้ใช้ทั่วไป, ธุรการ, ผู้อำนวยการ ต้องถูกปฏิเสธ (403)
+            foreach ([$user, $clerk, $director] as $nonAdmin) {
+                $this->actingAs($nonAdmin)
+                    ->post(route('documents.cancel', $doc), [
+                        'remark' => 'ลองยกเลิกโดยไม่มีสิทธิ์',
+                    ])
+                    ->assertForbidden();
+            }
+
+            // เฉพาะ admin ยกเลิกได้ทุกสถานะ (รวม approved และ distributed)
+            $this->actingAs($admin)
+                ->post(route('documents.cancel', $doc), [
+                    'remark' => "ยกเลิกในสถานะ {$status}",
+                ])
+                ->assertSessionHasNoErrors()
+                ->assertRedirect();
+
+            $fresh = $doc->fresh();
+            $this->assertSame(DocumentStatus::CANCELLED, $fresh->status);
+            $this->assertSame($docNo, $fresh->meta['voided_doc_no']);
+            $this->assertDatabaseHas('document_logs', [
+                'document_id' => $doc->id,
+                'user_id'     => $admin->id,
+                'action'      => 'cancel',
+            ]);
+
+            // เอกสารที่ยกเลิกไปแล้ว ยกเลิกซ้ำไม่ได้แม้เป็น admin
+            $this->actingAs($admin)
+                ->post(route('documents.cancel', $fresh), [
+                    'remark' => 'ยกเลิกซ้ำ',
+                ])
+                ->assertForbidden();
+        }
+    }
 }

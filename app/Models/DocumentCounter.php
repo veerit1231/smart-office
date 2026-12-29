@@ -40,8 +40,8 @@ class DocumentCounter extends Model
             $num = str_pad((string) $counter->last_number, 3, '0', STR_PAD_LEFT);
 
             $formatted = $type === 'incoming'
-                ? "รับ {$num}/{$thaiYear}"
-                : "{$num}/{$thaiYear}";
+                ? "รับ {$num}"
+                : $num;
 
             return [
                 'year'      => $thaiYear,
